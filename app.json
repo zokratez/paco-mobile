@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "PACO",
+    "slug": "paco-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "paco",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#17110f"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ooabisabi.paco",
+      "buildNumber": "1",
+      "associatedDomains": [],
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.ooabisabi.paco"
+        ]
+      },
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.ooabisabi.paco",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#17110f"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}
