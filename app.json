@@ -17,14 +17,13 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.ooabisabi.paco",
       "buildNumber": "1",
-      "associatedDomains": [],
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.ooabisabi.paco"
         ]
-      },
-      "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -40,7 +39,12 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Allow PACO to use Face ID when protecting local app data."
+        }
+      ]
     ]
   }
 }
