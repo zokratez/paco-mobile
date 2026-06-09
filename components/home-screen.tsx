@@ -14,6 +14,7 @@ import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { getSupabase } from "../lib/supabase";
 import { CoachScreen } from "./coach-screen";
+import { FoodScannerScreen } from "./food-scanner-screen";
 import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
@@ -28,6 +29,7 @@ type ScreenKey =
   | "today"
   | "dose"
   | "food"
+  | "scanner"
   | "weight"
   | "water"
   | "sleep"
@@ -56,6 +58,7 @@ type HomeData = {
 const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "dose", label: "Dose" },
   { key: "food", label: "Food" },
+  { key: "scanner", label: "Scanner" },
   { key: "weight", label: "Weight" },
   { key: "water", label: "Water" },
   { key: "sleep", label: "Sleep" },
@@ -206,6 +209,7 @@ export function HomeScreen() {
   const content = useMemo(() => {
     if (screen === "dose") return <DoseLogScreen onSaved={onSaved} />;
     if (screen === "food") return <FoodLogScreen onSaved={onSaved} />;
+    if (screen === "scanner") return <FoodScannerScreen />;
     if (screen === "weight") return <WeightLogScreen onSaved={onSaved} />;
     if (screen === "water") return <WaterLogScreen onSaved={onSaved} />;
     if (screen === "sleep") return <SleepLogScreen onSaved={onSaved} />;

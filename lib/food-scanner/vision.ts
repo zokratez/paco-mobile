@@ -162,3 +162,10 @@ export class OpenAiFoodVisionProvider implements FoodVisionProvider {
     };
   }
 }
+
+export function createConfiguredFoodVisionProvider() {
+  return new OpenAiFoodVisionProvider({
+    apiKey: process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? "",
+    model: process.env.EXPO_PUBLIC_FOOD_VISION_MODEL || "gpt-4.1-mini",
+  });
+}
