@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { getSupabase } from "../lib/supabase";
+import { CoachScreen } from "./coach-screen";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -29,7 +30,8 @@ type ScreenKey =
   | "weight"
   | "water"
   | "sleep"
-  | "symptom";
+  | "symptom"
+  | "coach";
 
 type HomeData = {
   caloriesIn: number;
@@ -57,6 +59,7 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "water", label: "Water" },
   { key: "sleep", label: "Sleep" },
   { key: "symptom", label: "Symptom" },
+  { key: "coach", label: "Coach" },
 ];
 
 function todayKey() {
@@ -206,6 +209,7 @@ export function HomeScreen() {
     if (screen === "water") return <WaterLogScreen onSaved={onSaved} />;
     if (screen === "sleep") return <SleepLogScreen onSaved={onSaved} />;
     if (screen === "symptom") return <SymptomLogScreen onSaved={onSaved} />;
+    if (screen === "coach") return <CoachScreen />;
     return (
       <TodayContent
         data={homeQuery.data}
