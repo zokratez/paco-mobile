@@ -1,8 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 
 const CHUNK_SIZE = 1800;
-const META_SUFFIX = "::chunks";
-const CHUNK_SUFFIX = "::chunk::";
+const META_SUFFIX = ".chunks";
+const CHUNK_SUFFIX = ".chunk.";
 
 function metaKey(key: string) {
   return `${key}${META_SUFFIX}`;
