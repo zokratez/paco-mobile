@@ -29,6 +29,8 @@ export type FoodVisionResult = MacroEstimate & {
   detectedFoods: DetectedFood[];
   provider: FoodScannerProviderName;
   model: string;
+  sourceType?: "estimated" | "verified";
+  source?: string;
 };
 
 export type FoodVisionProvider = {
@@ -49,14 +51,16 @@ export type ServingBasis = {
   multiplier?: number;
 };
 
-export type NutritionFood = NutritionSearchResult & {
+export type NutritionFood = NutritionSearchResult & MacroEstimate & {
   servingSize?: number;
   servingSizeUnit?: string;
   macrosPer100g: MacroEstimate;
+  source?: string;
+  sourceType?: "estimated" | "verified";
 };
 
 export type NutritionProvider = {
   search(query: string, options?: { limit?: number }): Promise<NutritionSearchResult[]>;
-  barcodeLookup(barcode: string): Promise<NutritionSearchResult | null>;
+  barcodeLookup(barcode: string): Promise<NutritionFood | null>;
   macrosByServing(foodId: number, serving?: ServingBasis): Promise<NutritionFood>;
 };

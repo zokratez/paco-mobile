@@ -165,6 +165,7 @@ export class OpenAiFoodVisionProvider implements FoodVisionProvider {
       detectedFoods,
       provider: this.name,
       model: this.model,
+      sourceType: "estimated",
     };
   }
 }
@@ -237,6 +238,8 @@ export class PacoFoodVisionProvider implements FoodVisionProvider {
       detectedFoods,
       provider: "openai",
       model: payload.result.model ?? "gpt-4.1-mini",
+      sourceType: payload.result.sourceType ?? "estimated",
+      source: payload.result.source,
     };
   }
 }

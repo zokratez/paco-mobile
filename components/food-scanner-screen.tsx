@@ -1,4 +1,8 @@
-import { CameraView, useCameraPermissions } from "expo-camera";
+import {
+  CameraView,
+  type BarcodeScanningResult,
+  useCameraPermissions,
+} from "expo-camera";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -15,9 +19,11 @@ import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import {
   assertCanUseFreeFoodScan,
+  createConfiguredNutritionProvider,
   createConfiguredFoodVisionProvider,
   type FoodScanImage,
   type FoodVisionResult,
+  type NutritionFood,
   getFoodScanUsage,
   recordFoodScanUsage,
 } from "../lib/food-scanner";
@@ -84,6 +90,40 @@ const portionOptions = [
   { label: "2x", value: 2 },
 ];
 
+type ScanMode = "photo" | "barcode";
+
+function resultFromNutritionFood(food: NutritionFood): FoodVisionResult {
+  const description = food.brandName
+    ? `${food.brandName} ${food.description}`
+    : food.description;
+  return {
+    calories: roundMacro(food.calories),
+    protein: roundMacro(food.protein),
+    carbs: roundMacro(food.carbs),
+    fat: roundMacro(food.fat),
+    confidence: 1,
+    provider: "paco",
+    model: "USDA FoodData Central",
+    source: food.source ?? "USDA FoodData Central",
+    sourceType: "verified",
+    detectedFoods: [
+      {
+        name: description,
+        calories: roundMacro(food.calories),
+        protein: roundMacro(food.protein),
+        carbs: roundMacro(food.carbs),
+        fat: roundMacro(food.fat),
+        confidence: 1,
+        fdcId: food.fdcId,
+        servingDescription:
+          food.servingSize && food.servingSizeUnit
+            ? `${food.servingSize} ${food.servingSizeUnit}`
+            : undefined,
+      },
+    ],
+  };
+}
+
 export function FoodScannerScreen() {
   const cameraRef = useRef<CameraView | null>(null);
   const { user } = useAuth();
@@ -92,9 +132,12 @@ export function FoodScannerScreen() {
   const [result, setResult] = useState<FoodVisionResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false);
   const [portionMultiplier, setPortionMultiplier] = useState(1);
   const [swapIndex, setSwapIndex] = useState<number | null>(null);
   const [swapName, setSwapName] = useState("");
+  const [mode, setMode] = useState<ScanMode>("photo");
+  const [lastBarcode, setLastBarcode] = useState<string | null>(null);
 
   const accessQuery = useQuery({
     queryKey: ["food-scanner-access", user?.id],
@@ -109,8 +152,17 @@ export function FoodScannerScreen() {
       return error instanceof Error ? error : new Error("Scanner provider failed to initialize.");
     }
   }, []);
+  const nutritionProvider = useMemo(() => createConfiguredNutritionProvider(), []);
 
   const canAnalyze = Boolean(user?.id && !(provider instanceof Error));
+
+  function resetResult() {
+    setMessage(null);
+    setResult(null);
+    setBaseResult(null);
+    setPortionMultiplier(1);
+    setSwapIndex(null);
+  }
 
   async function captureAndAnalyze() {
     if (!user?.id) {
@@ -126,11 +178,7 @@ export function FoodScannerScreen() {
       return;
     }
 
-    setMessage(null);
-    setResult(null);
-    setBaseResult(null);
-    setPortionMultiplier(1);
-    setSwapIndex(null);
+    resetResult();
     setIsAnalyzing(true);
 
     try {
@@ -168,6 +216,35 @@ export function FoodScannerScreen() {
       setMessage(error instanceof Error ? error.message : "No se pudo analizar la comida.");
     } finally {
       setIsAnalyzing(false);
+    }
+  }
+
+  async function handleBarcodeScanned(scan: BarcodeScanningResult) {
+    const barcode = scan.data.replace(/\D/g, "");
+    if (!barcode || barcode === lastBarcode || isLookingUpBarcode) return;
+    if (!user?.id) {
+      setMessage("Inicia sesión para buscar el código.");
+      return;
+    }
+
+    setLastBarcode(barcode);
+    resetResult();
+    setIsLookingUpBarcode(true);
+
+    try {
+      const food = await nutritionProvider.barcodeLookup(barcode);
+      if (!food) {
+        setMessage("No encontré ese código en USDA. Prueba foto o entrada manual.");
+        return;
+      }
+
+      const grounded = resultFromNutritionFood(food);
+      setBaseResult(grounded);
+      setResult(grounded);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo buscar el código.");
+    } finally {
+      setIsLookingUpBarcode(false);
     }
   }
 
@@ -245,30 +322,74 @@ export function FoodScannerScreen() {
       <Text style={styles.kicker}>CAL AI PASS</Text>
       <Text style={styles.title}>Escanea comida</Text>
       <Text style={styles.subtitle}>
-        Captura una comida, estima macros y revisa antes de guardar. La
-        corrección rápida viene en la siguiente pieza.
+        Captura una comida o escanea un código. Barcode usa USDA: dato
+        verificado cuando existe etiqueta; foto usa estimación.
       </Text>
 
-      <View style={styles.cameraCard}>
-        <CameraView ref={cameraRef} facing="back" style={styles.camera} />
+      <View style={styles.modeRow}>
+        <ModeButton active={mode === "photo"} label="Foto" onPress={() => setMode("photo")} />
+        <ModeButton
+          active={mode === "barcode"}
+          label="Barcode"
+          onPress={() => {
+            setMode("barcode");
+            setLastBarcode(null);
+          }}
+        />
       </View>
 
-      <Pressable
-        disabled={isAnalyzing || !canAnalyze}
-        onPress={captureAndAnalyze}
-        style={({ pressed }) => [
-          styles.primaryButton,
-          pressed && styles.pressed,
-          (isAnalyzing || !canAnalyze) && styles.disabled,
-        ]}
-      >
-        {isAnalyzing ? (
-          <ActivityIndicator color={COLORS.bg} />
-        ) : (
-          <Text style={styles.primaryText}>Tomar foto y analizar</Text>
-        )}
-      </Pressable>
+      <View style={styles.cameraCard}>
+        <CameraView
+          barcodeScannerSettings={{
+            barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"],
+          }}
+          onBarcodeScanned={mode === "barcode" ? handleBarcodeScanned : undefined}
+          ref={cameraRef}
+          facing="back"
+          style={styles.camera}
+        />
+      </View>
 
+      {mode === "photo" ? (
+        <Pressable
+          disabled={isAnalyzing || !canAnalyze}
+          onPress={captureAndAnalyze}
+          style={({ pressed }) => [
+            styles.primaryButton,
+            pressed && styles.pressed,
+            (isAnalyzing || !canAnalyze) && styles.disabled,
+          ]}
+        >
+          {isAnalyzing ? (
+            <ActivityIndicator color={COLORS.bg} />
+          ) : (
+            <Text style={styles.primaryText}>Tomar foto y analizar</Text>
+          )}
+        </Pressable>
+      ) : (
+        <View style={styles.scanHintCard}>
+          {isLookingUpBarcode ? (
+            <ActivityIndicator color={COLORS.brass} />
+          ) : (
+            <Text style={styles.scanHint}>
+              Apunta al barcode. Si USDA lo reconoce, PACO usa macros
+              verificados de la etiqueta.
+            </Text>
+          )}
+        </View>
+      )}
+
+      {mode === "barcode" && lastBarcode && (
+        <Pressable
+          onPress={() => {
+            setLastBarcode(null);
+            setMessage(null);
+          }}
+          style={styles.secondaryButton}
+        >
+          <Text style={styles.secondaryText}>Escanear otro código</Text>
+        </Pressable>
+      )}
       {accessQuery.data && !accessQuery.data.isPro && (
         <Text style={styles.limitText}>
           Gratis: {accessQuery.data.usedToday}/5 escaneos usados hoy.
@@ -295,8 +416,15 @@ export function FoodScannerScreen() {
 
       {result && (
         <View style={styles.resultCard}>
-          <Text style={styles.resultLabel}>Estimado</Text>
+          <Text style={styles.resultLabel}>
+            {result.sourceType === "verified" ? "Verificado" : "Estimado"}
+          </Text>
           <Text style={styles.calories}>{Math.round(result.calories)} kcal</Text>
+          {result.sourceType === "verified" && (
+            <Text style={styles.verifiedText}>
+              USDA FoodData Central · macros desde etiqueta, no inventados por AI.
+            </Text>
+          )}
           <Text style={styles.correctionTitle}>Corrige rápido</Text>
           <View style={styles.portionRow}>
             {portionOptions.map((option) => {
@@ -379,12 +507,31 @@ export function FoodScannerScreen() {
             </View>
           )}
           <Text style={styles.reviewNote}>
-            Esto es una estimación. En la próxima pieza podrás corregir porción,
-            cambiar alimento o editar macros antes de guardar.
+            {result.sourceType === "verified"
+              ? "Dato verificado por etiqueta. Aún puedes ajustar porción o corregir si el producto no coincide."
+              : "Esto es una estimación. Corrige porción, alimento o macros antes de guardar."}
           </Text>
         </View>
       )}
     </ScrollView>
+  );
+}
+
+function ModeButton({
+  active,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={[styles.modeButton, active && styles.modeButtonActive]}>
+      <Text style={[styles.modeButtonText, active && styles.modeButtonTextActive]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -469,6 +616,31 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
+  modeRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 14,
+  },
+  modeButton: {
+    alignItems: "center",
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    flex: 1,
+    paddingVertical: 11,
+  },
+  modeButtonActive: {
+    backgroundColor: COLORS.brass,
+    borderColor: COLORS.brass,
+  },
+  modeButtonText: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  modeButtonTextActive: {
+    color: COLORS.bg,
+  },
   cameraCard: {
     aspectRatio: 3 / 4,
     backgroundColor: COLORS.panelStrong,
@@ -492,6 +664,36 @@ const styles = StyleSheet.create({
   primaryText: {
     color: COLORS.bg,
     fontSize: 15,
+    fontWeight: "900",
+  },
+  scanHintCard: {
+    alignItems: "center",
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 54,
+    paddingHorizontal: 16,
+  },
+  scanHint: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  secondaryButton: {
+    alignItems: "center",
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    marginTop: 10,
+    paddingVertical: 13,
+  },
+  secondaryText: {
+    color: COLORS.text,
+    fontSize: 13,
     fontWeight: "900",
   },
   pressed: {
@@ -546,6 +748,13 @@ const styles = StyleSheet.create({
     fontSize: 42,
     fontWeight: "900",
     letterSpacing: -1.6,
+    marginTop: 8,
+  },
+  verifiedText: {
+    color: COLORS.success,
+    fontSize: 13,
+    fontWeight: "800",
+    lineHeight: 18,
     marginTop: 8,
   },
   correctionTitle: {

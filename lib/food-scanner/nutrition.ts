@@ -5,6 +5,7 @@ import type {
   NutritionSearchResult,
   ServingBasis,
 } from "./types";
+import { getSupabase } from "../supabase";
 
 const USDA_BASE_URL = "https://api.nal.usda.gov/fdc/v1";
 const ENERGY_NUTRIENT_ID = 1008;
@@ -105,11 +106,11 @@ export class UsdaNutritionProvider implements NutritionProvider {
     if (!normalized) return null;
 
     const results = await this.search(normalized, { limit: 20 });
-    return (
+    const result =
       results.find((food) => food.gtinUpc?.replace(/\D/g, "") === normalized) ??
       results.find((food) => food.dataType === "Branded") ??
-      null
-    );
+      null;
+    return result ? this.macrosByServing(result.fdcId) : null;
   }
 
   async macrosByServing(foodId: number, serving?: ServingBasis): Promise<NutritionFood> {
@@ -131,6 +132,8 @@ export class UsdaNutritionProvider implements NutritionProvider {
       servingSize: food.servingSize,
       servingSizeUnit: food.servingSizeUnit,
       macrosPer100g,
+      source: "USDA FoodData Central",
+      sourceType: "verified",
       ...scaleMacros(macrosPer100g, serving),
     };
   }
@@ -138,4 +141,56 @@ export class UsdaNutritionProvider implements NutritionProvider {
 
 export function createUsdaNutritionProvider() {
   return new UsdaNutritionProvider(process.env.EXPO_PUBLIC_USDA_FDC_API_KEY ?? "");
+}
+
+export class PacoNutritionProvider implements NutritionProvider {
+  private readonly baseUrl: string;
+
+  constructor(baseUrl?: string) {
+    this.baseUrl = baseUrl ?? "https://www.pacopeptide.com";
+  }
+
+  async search(): Promise<NutritionSearchResult[]> {
+    throw new Error("Food search is not wired to the PACO nutrition proxy yet.");
+  }
+
+  async barcodeLookup(barcode: string) {
+    const normalized = barcode.replace(/\D/g, "");
+    if (!normalized) return null;
+
+    const {
+      data: { session },
+    } = await getSupabase().auth.getSession();
+    if (!session?.access_token) throw new Error("Not signed in");
+
+    const response = await fetch(`${this.baseUrl}/api/food/nutrition/barcode`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ barcode: normalized, locale: "es" }),
+    });
+
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`Barcode lookup unavailable (${response.status}).`);
+    }
+
+    const payload = (await response.json()) as { food?: NutritionFood };
+    return payload.food ?? null;
+  }
+
+  async macrosByServing(): Promise<NutritionFood> {
+    throw new Error("Serving lookup is not wired to the PACO nutrition proxy yet.");
+  }
+}
+
+export function createConfiguredNutritionProvider() {
+  if (process.env.EXPO_PUBLIC_NUTRITION_TRANSPORT === "local-usda") {
+    return createUsdaNutritionProvider();
+  }
+  return new PacoNutritionProvider(
+    process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, ""),
+  );
 }
