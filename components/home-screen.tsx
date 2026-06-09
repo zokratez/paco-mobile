@@ -14,6 +14,7 @@ import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { getSupabase } from "../lib/supabase";
 import { CoachScreen } from "./coach-screen";
+import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -300,6 +301,7 @@ function TodayContent({
               value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
             />
           </View>
+          <HealthKitSignals caloriesIn={data.caloriesIn} />
           <MacroTargets data={data} />
         </>
       )}
