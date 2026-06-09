@@ -5,6 +5,7 @@ import type {
   FoodVisionProvider,
   FoodVisionResult,
 } from "./types";
+import { getSupabase } from "../supabase";
 
 const FOOD_SCAN_JSON_SCHEMA = {
   name: "food_scan",
@@ -47,6 +48,11 @@ type OpenAiFoodVisionOptions = {
   apiKey: string;
   model?: string;
   baseUrl?: string;
+};
+
+type PacoFoodVisionOptions = {
+  baseUrl?: string;
+  locale?: "es" | "en";
 };
 
 function roundMacro(value: unknown) {
@@ -164,6 +170,78 @@ export class OpenAiFoodVisionProvider implements FoodVisionProvider {
 }
 
 export function createConfiguredFoodVisionProvider() {
+  if (process.env.EXPO_PUBLIC_FOOD_VISION_TRANSPORT === "local-openai") {
+    return new OpenAiFoodVisionProvider({
+      apiKey: process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? "",
+      model: process.env.EXPO_PUBLIC_FOOD_VISION_MODEL || "gpt-4.1-mini",
+    });
+  }
+
+  return new PacoFoodVisionProvider({
+    baseUrl: process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, ""),
+    locale: "es",
+  });
+}
+
+export class PacoFoodVisionProvider implements FoodVisionProvider {
+  readonly name: FoodScannerProviderName = "paco";
+  private readonly baseUrl: string;
+  private readonly locale: "es" | "en";
+
+  constructor(options: PacoFoodVisionOptions = {}) {
+    this.baseUrl = options.baseUrl ?? "https://www.pacopeptide.com";
+    this.locale = options.locale ?? "es";
+  }
+
+  async analyzePhoto(image: FoodScanImage): Promise<FoodVisionResult> {
+    const {
+      data: { session },
+    } = await getSupabase().auth.getSession();
+    if (!session?.access_token) throw new Error("Not signed in");
+
+    const formData = new FormData();
+    formData.append("locale", this.locale);
+    formData.append("file", {
+      uri: image.uri,
+      name: "meal.jpg",
+      type: image.mimeType ?? "image/jpeg",
+    } as unknown as Blob);
+
+    const response = await fetch(`${this.baseUrl}/api/food/scan`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: formData,
+    });
+
+    if (response.status === 429) {
+      throw new Error("Free scan limit reached for today.");
+    }
+    if (!response.ok) {
+      throw new Error(`Food scanner unavailable (${response.status}).`);
+    }
+
+    const payload = (await response.json()) as { result?: Partial<FoodVisionResult> };
+    if (!payload.result) throw new Error("Food scanner returned no estimate.");
+    const detectedFoods = Array.isArray(payload.result.detectedFoods)
+      ? payload.result.detectedFoods.map(normalizeDetectedFood)
+      : [];
+
+    return {
+      calories: roundMacro(payload.result.calories),
+      protein: roundMacro(payload.result.protein),
+      carbs: roundMacro(payload.result.carbs),
+      fat: roundMacro(payload.result.fat),
+      confidence: Math.min(1, Math.max(0, Number(payload.result.confidence ?? 0))),
+      detectedFoods,
+      provider: "openai",
+      model: payload.result.model ?? "gpt-4.1-mini",
+    };
+  }
+}
+
+export function createLocalOpenAiFoodVisionProvider() {
   return new OpenAiFoodVisionProvider({
     apiKey: process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? "",
     model: process.env.EXPO_PUBLIC_FOOD_VISION_MODEL || "gpt-4.1-mini",

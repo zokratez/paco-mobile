@@ -1,4 +1,4 @@
-export type FoodScannerProviderName = "openai" | "anthropic" | "logmeal";
+export type FoodScannerProviderName = "openai" | "anthropic" | "logmeal" | "paco";
 
 export type FoodScanImage = {
   uri: string;

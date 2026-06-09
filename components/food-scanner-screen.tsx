@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -49,13 +50,51 @@ function confidenceLabel(confidence: number) {
   return "baja";
 }
 
+function roundMacro(value: number) {
+  return Math.max(0, Math.round(value * 10) / 10);
+}
+
+function scaleFood(food: FoodVisionResult["detectedFoods"][number], multiplier: number) {
+  return {
+    ...food,
+    calories: roundMacro(food.calories * multiplier),
+    protein: roundMacro(food.protein * multiplier),
+    carbs: roundMacro(food.carbs * multiplier),
+    fat: roundMacro(food.fat * multiplier),
+  };
+}
+
+function scaleResult(result: FoodVisionResult, multiplier: number): FoodVisionResult {
+  return {
+    ...result,
+    calories: roundMacro(result.calories * multiplier),
+    protein: roundMacro(result.protein * multiplier),
+    carbs: roundMacro(result.carbs * multiplier),
+    fat: roundMacro(result.fat * multiplier),
+    detectedFoods: result.detectedFoods.map((food) => scaleFood(food, multiplier)),
+  };
+}
+
+const portionOptions = [
+  { label: "1/2", value: 0.5 },
+  { label: "3/4", value: 0.75 },
+  { label: "1x", value: 1 },
+  { label: "1.25x", value: 1.25 },
+  { label: "1.5x", value: 1.5 },
+  { label: "2x", value: 2 },
+];
+
 export function FoodScannerScreen() {
   const cameraRef = useRef<CameraView | null>(null);
   const { user } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
+  const [baseResult, setBaseResult] = useState<FoodVisionResult | null>(null);
   const [result, setResult] = useState<FoodVisionResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [portionMultiplier, setPortionMultiplier] = useState(1);
+  const [swapIndex, setSwapIndex] = useState<number | null>(null);
+  const [swapName, setSwapName] = useState("");
 
   const accessQuery = useQuery({
     queryKey: ["food-scanner-access", user?.id],
@@ -89,6 +128,9 @@ export function FoodScannerScreen() {
 
     setMessage(null);
     setResult(null);
+    setBaseResult(null);
+    setPortionMultiplier(1);
+    setSwapIndex(null);
     setIsAnalyzing(true);
 
     try {
@@ -116,6 +158,7 @@ export function FoodScannerScreen() {
       };
 
       const estimate = await provider.analyzePhoto(nextImage);
+      setBaseResult(estimate);
       setResult(estimate);
       if (!access.isPro) {
         await recordFoodScanUsage(user.id);
@@ -126,6 +169,50 @@ export function FoodScannerScreen() {
     } finally {
       setIsAnalyzing(false);
     }
+  }
+
+  function applyPortion(multiplier: number) {
+    if (!baseResult) return;
+    setPortionMultiplier(multiplier);
+    setResult(scaleResult(baseResult, multiplier));
+  }
+
+  function updateMacro(key: "calories" | "protein" | "carbs" | "fat", value: string) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric) || numeric < 0) return;
+    setResult((current) =>
+      current ? { ...current, [key]: roundMacro(numeric) } : current,
+    );
+  }
+
+  function startSwap(index: number, name: string) {
+    setSwapIndex(index);
+    setSwapName(name);
+  }
+
+  function applySwap() {
+    if (swapIndex === null || !swapName.trim()) return;
+    const name = swapName.trim();
+    setResult((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        detectedFoods: current.detectedFoods.map((food, index) =>
+          index === swapIndex ? { ...food, name } : food,
+        ),
+      };
+    });
+    setBaseResult((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        detectedFoods: current.detectedFoods.map((food, index) =>
+          index === swapIndex ? { ...food, name } : food,
+        ),
+      };
+    });
+    setSwapIndex(null);
+    setSwapName("");
   }
 
   if (!permission) {
@@ -210,6 +297,45 @@ export function FoodScannerScreen() {
         <View style={styles.resultCard}>
           <Text style={styles.resultLabel}>Estimado</Text>
           <Text style={styles.calories}>{Math.round(result.calories)} kcal</Text>
+          <Text style={styles.correctionTitle}>Corrige rápido</Text>
+          <View style={styles.portionRow}>
+            {portionOptions.map((option) => {
+              const active = option.value === portionMultiplier;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => applyPortion(option.value)}
+                  style={[styles.portionChip, active && styles.portionChipActive]}
+                >
+                  <Text style={[styles.portionText, active && styles.portionTextActive]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.editGrid}>
+            <MacroInput
+              label="Kcal"
+              value={result.calories}
+              onChange={(value) => updateMacro("calories", value)}
+            />
+            <MacroInput
+              label="Proteína"
+              value={result.protein}
+              onChange={(value) => updateMacro("protein", value)}
+            />
+            <MacroInput
+              label="Carbs"
+              value={result.carbs}
+              onChange={(value) => updateMacro("carbs", value)}
+            />
+            <MacroInput
+              label="Grasa"
+              value={result.fat}
+              onChange={(value) => updateMacro("fat", value)}
+            />
+          </View>
           <View style={styles.macroGrid}>
             <Macro label="Proteína" value={result.protein} unit="g" />
             <Macro label="Carbs" value={result.carbs} unit="g" />
@@ -220,11 +346,34 @@ export function FoodScannerScreen() {
             <View style={styles.foodList}>
               {result.detectedFoods.map((food, index) => (
                 <View key={`${food.name}-${index}`} style={styles.foodRow}>
-                  <Text style={styles.foodName}>{food.name}</Text>
-                  <Text style={styles.foodMeta}>
-                    {Math.round(food.calories)} kcal · {Math.round(food.protein)}p /{" "}
-                    {Math.round(food.carbs)}c / {Math.round(food.fat)}f
-                  </Text>
+                  {swapIndex === index ? (
+                    <View style={styles.swapEditor}>
+                      <TextInput
+                        autoFocus
+                        onChangeText={setSwapName}
+                        placeholder="Nombre correcto"
+                        placeholderTextColor="rgba(245,239,231,0.42)"
+                        style={styles.swapInput}
+                        value={swapName}
+                      />
+                      <Pressable onPress={applySwap} style={styles.swapApply}>
+                        <Text style={styles.swapApplyText}>Aplicar</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <>
+                      <View style={styles.foodHeader}>
+                        <Text style={styles.foodName}>{food.name}</Text>
+                        <Pressable onPress={() => startSwap(index, food.name)}>
+                          <Text style={styles.swapText}>Cambiar</Text>
+                        </Pressable>
+                      </View>
+                      <Text style={styles.foodMeta}>
+                        {Math.round(food.calories)} kcal · {Math.round(food.protein)}p /{" "}
+                        {Math.round(food.carbs)}c / {Math.round(food.fat)}f
+                      </Text>
+                    </>
+                  )}
                 </View>
               ))}
             </View>
@@ -236,6 +385,30 @@ export function FoodScannerScreen() {
         </View>
       )}
     </ScrollView>
+  );
+}
+
+function MacroInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <View style={styles.editField}>
+      <Text style={styles.editLabel}>{label}</Text>
+      <TextInput
+        keyboardType="decimal-pad"
+        onChangeText={onChange}
+        placeholder="0"
+        placeholderTextColor="rgba(245,239,231,0.42)"
+        style={styles.editInput}
+        value={String(Math.round(value))}
+      />
+    </View>
   );
 }
 
@@ -375,6 +548,67 @@ const styles = StyleSheet.create({
     letterSpacing: -1.6,
     marginTop: 8,
   },
+  correctionTitle: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.8,
+    marginTop: 18,
+    textTransform: "uppercase",
+  },
+  portionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 10,
+  },
+  portionChip: {
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  portionChipActive: {
+    backgroundColor: COLORS.brass,
+    borderColor: COLORS.brass,
+  },
+  portionText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  portionTextActive: {
+    color: COLORS.bg,
+  },
+  editGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+    marginTop: 12,
+  },
+  editField: {
+    gap: 6,
+    width: "48%",
+  },
+  editLabel: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+  },
+  editInput: {
+    backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: "800",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   macroGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -411,6 +645,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 10,
   },
+  foodHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+  },
   foodName: {
     color: COLORS.text,
     fontSize: 15,
@@ -420,6 +660,38 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 13,
     marginTop: 4,
+  },
+  swapText: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  swapEditor: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  swapInput: {
+    backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    color: COLORS.text,
+    flex: 1,
+    fontSize: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  swapApply: {
+    alignItems: "center",
+    backgroundColor: COLORS.brass,
+    borderRadius: 14,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+  },
+  swapApplyText: {
+    color: COLORS.bg,
+    fontSize: 12,
+    fontWeight: "900",
   },
   reviewNote: {
     color: COLORS.textMuted,
