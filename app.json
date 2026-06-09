@@ -23,7 +23,12 @@
       "entitlements": {
         "com.apple.security.application-groups": [
           "group.com.ooabisabi.paco"
-        ]
+        ],
+        "com.apple.developer.healthkit": true
+      },
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "PACO reads steps, active energy, and weight to show your daily health signals.",
+        "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it."
       }
     },
     "android": {
@@ -43,6 +48,14 @@
         "expo-secure-store",
         {
           "faceIDPermission": "Allow PACO to use Face ID when protecting local app data."
+        }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "PACO reads steps, active energy, and weight to show your daily health signals.",
+          "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it.",
+          "background": false
         }
       ]
     ]
