@@ -13,7 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
@@ -27,6 +27,7 @@ import {
   getFoodScanUsage,
   recordFoodScanUsage,
 } from "../lib/food-scanner";
+import { logFood, type MealType } from "../lib/logging";
 import { getSupabase } from "../lib/supabase";
 
 const ACTIVE_TIERS = new Set(["pro", "trialing", "past_due_grace"]);
@@ -90,7 +91,33 @@ const portionOptions = [
   { label: "2x", value: 2 },
 ];
 
+const mealTypeOptions: Array<{ label: string; value: MealType }> = [
+  { label: "Desayuno", value: "breakfast" },
+  { label: "Comida", value: "lunch" },
+  { label: "Cena", value: "dinner" },
+  { label: "Snack", value: "snack" },
+  { label: "Meal", value: "meal" },
+];
+
 type ScanMode = "photo" | "barcode";
+
+function defaultMealType(now = new Date()): MealType {
+  const hour = now.getHours();
+  if (hour < 11) return "breakfast";
+  if (hour < 16) return "lunch";
+  if (hour < 21) return "dinner";
+  return "snack";
+}
+
+function resultDescription(result: FoodVisionResult) {
+  const names = result.detectedFoods
+    .map((food) => food.name.trim())
+    .filter(Boolean);
+  if (names.length > 0) return names.slice(0, 6).join(", ");
+  return result.sourceType === "verified"
+    ? "Barcode verified food"
+    : "Scanned meal";
+}
 
 function resultFromNutritionFood(food: NutritionFood): FoodVisionResult {
   const description = food.brandName
@@ -138,6 +165,8 @@ export function FoodScannerScreen() {
   const [swapName, setSwapName] = useState("");
   const [mode, setMode] = useState<ScanMode>("photo");
   const [lastBarcode, setLastBarcode] = useState<string | null>(null);
+  const [mealType, setMealType] = useState<MealType>(() => defaultMealType());
+  const queryClient = useQueryClient();
 
   const accessQuery = useQuery({
     queryKey: ["food-scanner-access", user?.id],
@@ -155,6 +184,27 @@ export function FoodScannerScreen() {
   const nutritionProvider = useMemo(() => createConfiguredNutritionProvider(), []);
 
   const canAnalyze = Boolean(user?.id && !(provider instanceof Error));
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      if (!result) throw new Error("No hay comida para guardar.");
+      await logFood({
+        eatenAt: new Date(),
+        mealType,
+        description: resultDescription(result),
+        calories: roundMacro(result.calories),
+        proteinG: roundMacro(result.protein),
+        carbsG: roundMacro(result.carbs),
+        fatG: roundMacro(result.fat),
+      });
+    },
+    onSuccess: async () => {
+      setMessage("Comida guardada. Ya cuenta en Today.");
+      await queryClient.invalidateQueries({ queryKey: ["native-home"] });
+    },
+    onError: (error) => {
+      setMessage(error instanceof Error ? error.message : "No se pudo guardar la comida.");
+    },
+  });
 
   function resetResult() {
     setMessage(null);
@@ -426,6 +476,23 @@ export function FoodScannerScreen() {
             </Text>
           )}
           <Text style={styles.correctionTitle}>Corrige rápido</Text>
+          <Text style={styles.fieldLabel}>Tipo de comida</Text>
+          <View style={styles.mealTypeRow}>
+            {mealTypeOptions.map((option) => {
+              const active = option.value === mealType;
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => setMealType(option.value)}
+                  style={[styles.mealChip, active && styles.mealChipActive]}
+                >
+                  <Text style={[styles.mealText, active && styles.mealTextActive]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <View style={styles.portionRow}>
             {portionOptions.map((option) => {
               const active = option.value === portionMultiplier;
@@ -511,6 +578,21 @@ export function FoodScannerScreen() {
               ? "Dato verificado por etiqueta. Aún puedes ajustar porción o corregir si el producto no coincide."
               : "Esto es una estimación. Corrige porción, alimento o macros antes de guardar."}
           </Text>
+          <Pressable
+            disabled={saveMutation.isPending}
+            onPress={() => saveMutation.mutate()}
+            style={({ pressed }) => [
+              styles.saveButton,
+              pressed && styles.pressed,
+              saveMutation.isPending && styles.disabled,
+            ]}
+          >
+            {saveMutation.isPending ? (
+              <ActivityIndicator color={COLORS.bg} />
+            ) : (
+              <Text style={styles.saveText}>Guardar comida corregida</Text>
+            )}
+          </Pressable>
         </View>
       )}
     </ScrollView>
@@ -765,6 +847,39 @@ const styles = StyleSheet.create({
     marginTop: 18,
     textTransform: "uppercase",
   },
+  fieldLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    marginTop: 14,
+    textTransform: "uppercase",
+  },
+  mealTypeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  mealChip: {
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  mealChipActive: {
+    backgroundColor: COLORS.brass,
+    borderColor: COLORS.brass,
+  },
+  mealText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  mealTextActive: {
+    color: COLORS.bg,
+  },
   portionRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -907,5 +1022,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     marginTop: 16,
+  },
+  saveButton: {
+    alignItems: "center",
+    backgroundColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    justifyContent: "center",
+    marginTop: 18,
+    minHeight: 52,
+  },
+  saveText: {
+    color: COLORS.bg,
+    fontSize: 15,
+    fontWeight: "900",
   },
 });
