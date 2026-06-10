@@ -8,6 +8,7 @@ import { AuthScreen } from "./components/auth-screen";
 import { HomeScreen } from "./components/home-screen";
 import { COLORS } from "./constants/theme";
 import { AuthProvider, useAuth } from "./contexts/auth-context";
+import { FantasmaSettingsProvider } from "./contexts/fantasma-settings";
 import { SharedUserContextProvider } from "./contexts/user-context";
 
 const queryClient = new QueryClient();
@@ -28,9 +29,11 @@ function AppContent() {
   }
 
   return session ? (
-    <SharedUserContextProvider>
-      <HomeScreen />
-    </SharedUserContextProvider>
+    <FantasmaSettingsProvider>
+      <SharedUserContextProvider>
+        <HomeScreen />
+      </SharedUserContextProvider>
+    </FantasmaSettingsProvider>
   ) : (
     <AuthScreen />
   );
