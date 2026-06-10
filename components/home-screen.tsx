@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
@@ -11,8 +12,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
+import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
 import { CoachScreen } from "./coach-screen";
+import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
 import { HealthKitSignals } from "./healthkit-signals";
 import {
@@ -33,7 +36,9 @@ type ScreenKey =
   | "water"
   | "sleep"
   | "symptom"
-  | "coach";
+  | "coach"
+  | "settings"
+  | "fantasma";
 
 const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "dose", label: "Dose" },
@@ -44,13 +49,19 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "sleep", label: "Sleep" },
   { key: "symptom", label: "Symptom" },
   { key: "coach", label: "Coach" },
+  { key: "settings", label: "Ajustes" },
 ];
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { signOut, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
+  const [fantasmaSession, setFantasmaSession] = useState<{
+    observation: string;
+    context: UserContextData;
+  } | null>(null);
   const userContext = useSharedUserContext();
+  const fantasmaSettings = useFantasmaSettings();
 
   const onSaved = () => setScreen("today");
 
@@ -63,16 +74,49 @@ export function HomeScreen() {
     if (screen === "sleep") return <SleepLogScreen onSaved={onSaved} />;
     if (screen === "symptom") return <SymptomLogScreen onSaved={onSaved} />;
     if (screen === "coach") return <CoachScreen />;
+    if (screen === "settings") {
+      return (
+        <SettingsScreen
+          alertsEnabled={fantasmaSettings.alertsEnabled}
+          onToggleAlerts={fantasmaSettings.setAlertsEnabled}
+        />
+      );
+    }
+    if (screen === "fantasma" && fantasmaSession) {
+      return (
+        <FantasmaChatScreen
+          context={fantasmaSession.context}
+          observation={fantasmaSession.observation}
+          onBack={() => setScreen("today")}
+        />
+      );
+    }
     return (
       <TodayContent
+        alertsEnabled={fantasmaSettings.alertsEnabled}
         data={userContext.data}
         error={userContext.error}
         isLoading={userContext.isLoading}
+        onOpenFantasma={(observation, context) => {
+          setFantasmaSession({ observation, context });
+          setScreen("fantasma");
+        }}
         onSignOut={signOut}
         userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
-  }, [screen, signOut, user?.email, user?.id, userContext.data, userContext.error, userContext.isLoading]);
+  }, [
+    fantasmaSession,
+    fantasmaSettings.alertsEnabled,
+    fantasmaSettings.setAlertsEnabled,
+    screen,
+    signOut,
+    user?.email,
+    user?.id,
+    userContext.data,
+    userContext.error,
+    userContext.isLoading,
+  ]);
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
@@ -103,15 +147,19 @@ export function HomeScreen() {
 }
 
 function TodayContent({
+  alertsEnabled,
   data,
   error,
   isLoading,
+  onOpenFantasma,
   onSignOut,
   userLabel,
 }: {
+  alertsEnabled: boolean;
   data?: UserContextData;
   error: Error | null;
   isLoading: boolean;
+  onOpenFantasma: (observation: string, context: UserContextData) => void;
   onSignOut: () => void;
   userLabel: string;
 }) {
@@ -139,7 +187,12 @@ function TodayContent({
 
       {data && (
         <>
-          <FantasmaObserver data={data} />
+          {alertsEnabled && (
+            <FantasmaObserver
+              data={data}
+              onPress={(observation) => onOpenFantasma(observation, data)}
+            />
+          )}
           <View style={styles.grid}>
             <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
             <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
@@ -180,7 +233,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function FantasmaObserver({ data }: { data: UserContextData }) {
+function fantasmaObservationFor(data: UserContextData) {
   const proteinTarget = data.targets.proteinG;
   const proteinShort =
     proteinTarget !== null ? Math.max(0, Math.round(proteinTarget - data.proteinG)) : 0;
@@ -202,11 +255,64 @@ function FantasmaObserver({ data }: { data: UserContextData }) {
     body = weightLine;
   }
 
+  return body;
+}
+
+function FantasmaObserver({
+  data,
+  onPress,
+}: {
+  data: UserContextData;
+  onPress: (observation: string) => void;
+}) {
+  const body = fantasmaObservationFor(data);
+
   return (
-    <View style={styles.fantasmaCard}>
+    <Pressable
+      onPress={() => onPress(body)}
+      style={({ pressed }) => [styles.fantasmaCard, pressed && styles.pressedCard]}
+    >
       <Text style={styles.fantasmaLabel}>EL FANTASMA OBSERVA</Text>
       <Text style={styles.fantasmaText}>{body}</Text>
-    </View>
+      <Text style={styles.fantasmaHint}>Toca para conversar</Text>
+    </Pressable>
+  );
+}
+
+function SettingsScreen({
+  alertsEnabled,
+  onToggleAlerts,
+}: {
+  alertsEnabled: boolean;
+  onToggleAlerts: (enabled: boolean) => Promise<void>;
+}) {
+  return (
+    <ScrollView contentContainerStyle={styles.todayContent}>
+      <Text style={styles.kicker}>PACO</Text>
+      <Text style={styles.title}>Ajustes</Text>
+      <Text style={styles.subtitle}>
+        Controles locales para esta primera versión nativa.
+      </Text>
+
+      <View style={styles.statusCard}>
+        <View style={styles.settingRow}>
+          <View style={styles.settingCopy}>
+            <Text style={styles.statusLabel}>Alertas de El Fantasma</Text>
+            <Text style={styles.settingBody}>
+              Muestra u oculta la tarjeta observadora en Today. Guardado solo en
+              este dispositivo.
+            </Text>
+          </View>
+          <Switch
+            ios_backgroundColor={COLORS.panelStrong}
+            onValueChange={(next) => void onToggleAlerts(next)}
+            thumbColor={alertsEnabled ? COLORS.brass : COLORS.textMuted}
+            trackColor={{ false: COLORS.panelStrong, true: COLORS.border }}
+            value={alertsEnabled}
+          />
+        </View>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -395,6 +501,18 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginTop: 10,
   },
+  fantasmaHint: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1,
+    marginTop: 12,
+    textTransform: "uppercase",
+  },
+  pressedCard: {
+    opacity: 0.9,
+    transform: [{ scale: 0.995 }],
+  },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -503,6 +621,21 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: 16,
     fontWeight: "700",
+    marginTop: 8,
+  },
+  settingRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 16,
+    justifyContent: "space-between",
+  },
+  settingCopy: {
+    flex: 1,
+  },
+  settingBody: {
+    color: COLORS.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: 8,
   },
   secondaryButton: {
