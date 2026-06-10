@@ -3,6 +3,7 @@ import {
   type BarcodeScanningResult,
   useCameraPermissions,
 } from "expo-camera";
+import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import React, { useMemo, useRef, useState } from "react";
 import {
@@ -101,6 +102,46 @@ const mealTypeOptions: Array<{ label: string; value: MealType }> = [
 ];
 
 type ScanMode = "photo" | "barcode";
+
+const MAX_ANALYSIS_DIMENSION = 1024;
+
+async function normalizeImageForAnalysis(image: {
+  uri: string;
+  width?: number;
+  height?: number;
+}): Promise<FoodScanImage> {
+  const width = image.width ?? 0;
+  const height = image.height ?? 0;
+  const maxDimension = Math.max(width, height);
+  const resize =
+    maxDimension > MAX_ANALYSIS_DIMENSION
+      ? width >= height
+        ? { width: MAX_ANALYSIS_DIMENSION }
+        : { height: MAX_ANALYSIS_DIMENSION }
+      : undefined;
+
+  const normalized = await ImageManipulator.manipulateAsync(
+    image.uri,
+    resize ? [{ resize }] : [],
+    {
+      base64: true,
+      compress: 0.72,
+      format: ImageManipulator.SaveFormat.JPEG,
+    },
+  );
+
+  if (!normalized.base64) {
+    throw new Error("No se pudo preparar la foto.");
+  }
+
+  return {
+    uri: normalized.uri,
+    base64: normalized.base64,
+    height: normalized.height,
+    mimeType: "image/jpeg",
+    width: normalized.width,
+  };
+}
 
 function defaultMealType(now = new Date()): MealType {
   const hour = now.getHours();
@@ -234,22 +275,19 @@ export function FoodScannerScreen() {
 
     try {
       const photo = await cameraRef.current.takePictureAsync({
-        base64: true,
         quality: 0.68,
         skipProcessing: false,
       });
 
-      if (!photo?.uri || !photo.base64) {
+      if (!photo?.uri) {
         throw new Error("No se pudo capturar la foto.");
       }
 
-      const nextImage: FoodScanImage = {
+      const nextImage = await normalizeImageForAnalysis({
         uri: photo.uri,
-        base64: photo.base64,
         height: photo.height,
-        mimeType: "image/jpeg",
         width: photo.width,
-      };
+      });
 
       await analyzeImage(nextImage);
     } catch (error) {
@@ -280,7 +318,6 @@ export function FoodScannerScreen() {
 
       const picked = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
-        base64: true,
         mediaTypes: ["images"],
         quality: 0.72,
       });
@@ -291,17 +328,16 @@ export function FoodScannerScreen() {
       }
 
       const asset = picked.assets[0];
-      if (!asset?.uri || !asset.base64) {
+      if (!asset?.uri) {
         throw new Error("No se pudo leer esa foto.");
       }
 
-      await analyzeImage({
+      const nextImage = await normalizeImageForAnalysis({
         uri: asset.uri,
-        base64: asset.base64,
         height: asset.height,
-        mimeType: asset.mimeType ?? "image/jpeg",
         width: asset.width,
       });
+      await analyzeImage(nextImage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo analizar la foto.");
     } finally {

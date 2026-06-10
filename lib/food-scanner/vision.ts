@@ -24,7 +24,18 @@ const FOOD_SCAN_JSON_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["name", "calories", "protein", "carbs", "fat", "confidence"],
+          required: [
+            "name",
+            "calories",
+            "protein",
+            "carbs",
+            "fat",
+            "confidence",
+            "quantity",
+            "unit",
+            "servingDescription",
+            "fdcId",
+          ],
           properties: {
             name: { type: "string" },
             calories: { type: "number" },
@@ -32,10 +43,10 @@ const FOOD_SCAN_JSON_SCHEMA = {
             carbs: { type: "number" },
             fat: { type: "number" },
             confidence: { type: "number", minimum: 0, maximum: 1 },
-            quantity: { type: "number" },
-            unit: { type: "string" },
-            servingDescription: { type: "string" },
-            fdcId: { type: "number" },
+            quantity: { type: ["number", "null"] },
+            unit: { type: ["string", "null"] },
+            servingDescription: { type: ["string", "null"] },
+            fdcId: { type: ["number", "null"] },
           },
         },
       },
@@ -53,6 +64,14 @@ type OpenAiFoodVisionOptions = {
 type PacoFoodVisionOptions = {
   baseUrl?: string;
   locale?: "es" | "en";
+};
+
+type FoodScanErrorBody = {
+  error?: string;
+  upstream?: {
+    code?: string;
+    message?: string;
+  };
 };
 
 function roundMacro(value: unknown) {
@@ -220,7 +239,15 @@ export class PacoFoodVisionProvider implements FoodVisionProvider {
       throw new Error("Free scan limit reached for today.");
     }
     if (!response.ok) {
-      throw new Error(`Food scanner unavailable (${response.status}).`);
+      let body: FoodScanErrorBody | null = null;
+      try {
+        body = (await response.json()) as FoodScanErrorBody;
+      } catch {
+        body = null;
+      }
+      const code = body?.upstream?.code ?? body?.error;
+      const detail = code ? `: ${code}` : "";
+      throw new Error(`Food scanner unavailable (${response.status}${detail}).`);
     }
 
     const payload = (await response.json()) as { result?: Partial<FoodVisionResult> };
