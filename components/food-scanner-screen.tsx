@@ -8,6 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -105,6 +106,16 @@ type ScanMode = "photo" | "barcode";
 
 const MAX_ANALYSIS_DIMENSION = 1024;
 
+type RecentMeal = {
+  id: string;
+  meal_type: MealType;
+  description: string | null;
+  calories_estimate: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+};
+
 async function normalizeImageForAnalysis(image: {
   uri: string;
   width?: number;
@@ -199,6 +210,7 @@ export function FoodScannerScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [baseResult, setBaseResult] = useState<FoodVisionResult | null>(null);
   const [result, setResult] = useState<FoodVisionResult | null>(null);
+  const [scanImage, setScanImage] = useState<FoodScanImage | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isLookingUpBarcode, setIsLookingUpBarcode] = useState(false);
@@ -213,6 +225,39 @@ export function FoodScannerScreen() {
   const accessQuery = useQuery({
     queryKey: ["food-scanner-access", user?.id],
     queryFn: () => loadScannerAccess(user!.id),
+    enabled: Boolean(user?.id),
+  });
+  const recentsQuery = useQuery({
+    queryKey: ["food-scanner-recents", user?.id],
+    queryFn: async () => {
+      const { data, error } = await getSupabase()
+        .from("food_photos")
+        .select(
+          "id,meal_type,description,calories_estimate,protein_g,carbs_g,fat_g",
+        )
+        .eq("user_id", user!.id)
+        .not("description", "is", null)
+        .order("eaten_at", { ascending: false })
+        .limit(12);
+      if (error) throw error;
+
+      const seen = new Set<string>();
+      return ((data ?? []) as RecentMeal[])
+        .filter((meal) => meal.description?.trim())
+        .filter((meal) => {
+          const key = [
+            meal.description?.trim().toLowerCase(),
+            meal.calories_estimate,
+            meal.protein_g,
+            meal.carbs_g,
+            meal.fat_g,
+          ].join("|");
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 4);
+    },
     enabled: Boolean(user?.id),
   });
 
@@ -237,14 +282,39 @@ export function FoodScannerScreen() {
         proteinG: roundMacro(result.protein),
         carbsG: roundMacro(result.carbs),
         fatG: roundMacro(result.fat),
+        image: result.sourceType === "verified" ? null : scanImage,
       });
     },
     onSuccess: async () => {
       setMessage("Comida guardada. Ya cuenta en Today.");
       await queryClient.invalidateQueries({ queryKey: ["native-home"] });
+      await queryClient.invalidateQueries({ queryKey: ["food-scanner-recents"] });
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : "No se pudo guardar la comida.");
+    },
+  });
+  const relogMutation = useMutation({
+    mutationFn: async (meal: RecentMeal) => {
+      await logFood({
+        eatenAt: new Date(),
+        mealType: meal.meal_type,
+        description: meal.description,
+        calories:
+          meal.calories_estimate === null ? null : roundMacro(Number(meal.calories_estimate)),
+        proteinG: meal.protein_g === null ? null : roundMacro(Number(meal.protein_g)),
+        carbsG: meal.carbs_g === null ? null : roundMacro(Number(meal.carbs_g)),
+        fatG: meal.fat_g === null ? null : roundMacro(Number(meal.fat_g)),
+        image: null,
+      });
+    },
+    onSuccess: async () => {
+      setMessage("Comida repetida guardada. Ya cuenta en Today.");
+      await queryClient.invalidateQueries({ queryKey: ["native-home"] });
+      await queryClient.invalidateQueries({ queryKey: ["food-scanner-recents"] });
+    },
+    onError: (error) => {
+      setMessage(error instanceof Error ? error.message : "No se pudo repetir esa comida.");
     },
   });
 
@@ -252,6 +322,7 @@ export function FoodScannerScreen() {
     setMessage(null);
     setResult(null);
     setBaseResult(null);
+    setScanImage(null);
     setPortionMultiplier(1);
     setSwapIndex(null);
   }
@@ -289,6 +360,7 @@ export function FoodScannerScreen() {
         width: photo.width,
       });
 
+      setScanImage(nextImage);
       await analyzeImage(nextImage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo analizar la comida.");
@@ -337,6 +409,7 @@ export function FoodScannerScreen() {
         height: asset.height,
         width: asset.width,
       });
+      setScanImage(nextImage);
       await analyzeImage(nextImage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo analizar la foto.");
@@ -382,6 +455,7 @@ export function FoodScannerScreen() {
       }
 
       const grounded = resultFromNutritionFood(food);
+      setScanImage(null);
       setBaseResult(grounded);
       setResult(grounded);
     } catch (error) {
@@ -482,15 +556,23 @@ export function FoodScannerScreen() {
       </View>
 
       <View style={styles.cameraCard}>
-        <CameraView
-          barcodeScannerSettings={{
-            barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"],
-          }}
-          onBarcodeScanned={mode === "barcode" ? handleBarcodeScanned : undefined}
-          ref={cameraRef}
-          facing="back"
-          style={styles.camera}
-        />
+        {mode === "photo" && scanImage ? (
+          <Image
+            resizeMode="cover"
+            source={{ uri: scanImage.uri }}
+            style={styles.camera}
+          />
+        ) : (
+          <CameraView
+            barcodeScannerSettings={{
+              barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e"],
+            }}
+            onBarcodeScanned={mode === "barcode" ? handleBarcodeScanned : undefined}
+            ref={cameraRef}
+            facing="back"
+            style={styles.camera}
+          />
+        )}
       </View>
 
       {mode === "photo" ? (
@@ -569,6 +651,41 @@ export function FoodScannerScreen() {
       {message && (
         <View style={styles.errorCard}>
           <Text style={styles.errorText}>{message}</Text>
+        </View>
+      )}
+
+      {!result && recentsQuery.data && recentsQuery.data.length > 0 && (
+        <View style={styles.recentsCard}>
+          <Text style={styles.correctionTitle}>Comidas recientes</Text>
+          <Text style={styles.reviewNote}>
+            Sin modelo, sin costo: repite una comida ya guardada con un toque.
+          </Text>
+          {recentsQuery.data.map((meal) => (
+            <View key={meal.id} style={styles.recentRow}>
+              <View style={styles.recentCopy}>
+                <Text style={styles.foodName}>
+                  ¿{meal.description?.slice(0, 72) || "Lo de siempre"}?
+                </Text>
+                <Text style={styles.foodMeta}>
+                  {Math.round(Number(meal.calories_estimate) || 0)} kcal ·{" "}
+                  {Math.round(Number(meal.protein_g) || 0)}p /{" "}
+                  {Math.round(Number(meal.carbs_g) || 0)}c /{" "}
+                  {Math.round(Number(meal.fat_g) || 0)}f
+                </Text>
+              </View>
+              <Pressable
+                disabled={relogMutation.isPending}
+                onPress={() => relogMutation.mutate(meal)}
+                style={({ pressed }) => [
+                  styles.relogButton,
+                  pressed && styles.pressed,
+                  relogMutation.isPending && styles.disabled,
+                ]}
+              >
+                <Text style={styles.relogText}>Registrar</Text>
+              </Pressable>
+            </View>
+          ))}
         </View>
       )}
 
@@ -948,6 +1065,41 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginTop: 18,
     padding: 18,
+  },
+  recentsCard: {
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    gap: 12,
+    marginTop: 18,
+    padding: 18,
+  },
+  recentRow: {
+    alignItems: "center",
+    borderTopColor: COLORS.border,
+    borderTopWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    paddingTop: 12,
+  },
+  recentCopy: {
+    flex: 1,
+    gap: 4,
+  },
+  relogButton: {
+    alignItems: "center",
+    borderColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 38,
+    paddingHorizontal: 12,
+  },
+  relogText: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
   },
   resultLabel: {
     color: COLORS.textMuted,
