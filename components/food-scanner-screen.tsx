@@ -3,6 +3,7 @@ import {
   type BarcodeScanningResult,
   useCameraPermissions,
 } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -232,11 +233,6 @@ export function FoodScannerScreen() {
     setIsAnalyzing(true);
 
     try {
-      const access = accessQuery.data ?? (await loadScannerAccess(user.id));
-      if (!access.isPro) {
-        await assertCanUseFreeFoodScan(user.id);
-      }
-
       const photo = await cameraRef.current.takePictureAsync({
         base64: true,
         quality: 0.68,
@@ -255,17 +251,78 @@ export function FoodScannerScreen() {
         width: photo.width,
       };
 
-      const estimate = await provider.analyzePhoto(nextImage);
-      setBaseResult(estimate);
-      setResult(estimate);
-      if (!access.isPro) {
-        await recordFoodScanUsage(user.id);
-        await accessQuery.refetch();
-      }
+      await analyzeImage(nextImage);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo analizar la comida.");
     } finally {
       setIsAnalyzing(false);
+    }
+  }
+
+  async function chooseFromGalleryAndAnalyze() {
+    if (!user?.id) {
+      setMessage("Inicia sesión para escanear comida.");
+      return;
+    }
+    if (provider instanceof Error) {
+      setMessage(provider.message);
+      return;
+    }
+
+    resetResult();
+    setIsAnalyzing(true);
+
+    try {
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permissionResult.granted) {
+        throw new Error("Permite acceso a Fotos para elegir una comida.");
+      }
+
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: false,
+        base64: true,
+        mediaTypes: ["images"],
+        quality: 0.72,
+      });
+
+      if (picked.canceled) {
+        setMessage(null);
+        return;
+      }
+
+      const asset = picked.assets[0];
+      if (!asset?.uri || !asset.base64) {
+        throw new Error("No se pudo leer esa foto.");
+      }
+
+      await analyzeImage({
+        uri: asset.uri,
+        base64: asset.base64,
+        height: asset.height,
+        mimeType: asset.mimeType ?? "image/jpeg",
+        width: asset.width,
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo analizar la foto.");
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }
+
+  async function analyzeImage(nextImage: FoodScanImage) {
+    if (!user?.id || provider instanceof Error) return;
+
+    const access = accessQuery.data ?? (await loadScannerAccess(user.id));
+    if (!access.isPro) {
+      await assertCanUseFreeFoodScan(user.id);
+    }
+
+    const estimate = await provider.analyzePhoto(nextImage);
+    setBaseResult(estimate);
+    setResult(estimate);
+    if (!access.isPro) {
+      await recordFoodScanUsage(user.id);
+      await accessQuery.refetch();
     }
   }
 
@@ -401,21 +458,36 @@ export function FoodScannerScreen() {
       </View>
 
       {mode === "photo" ? (
-        <Pressable
-          disabled={isAnalyzing || !canAnalyze}
-          onPress={captureAndAnalyze}
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.pressed,
-            (isAnalyzing || !canAnalyze) && styles.disabled,
-          ]}
-        >
-          {isAnalyzing ? (
-            <ActivityIndicator color={COLORS.bg} />
-          ) : (
-            <Text style={styles.primaryText}>Tomar foto y analizar</Text>
-          )}
-        </Pressable>
+        <View style={styles.actionRow}>
+          <Pressable
+            disabled={isAnalyzing || !canAnalyze}
+            onPress={captureAndAnalyze}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              styles.actionButton,
+              pressed && styles.pressed,
+              (isAnalyzing || !canAnalyze) && styles.disabled,
+            ]}
+          >
+            {isAnalyzing ? (
+              <ActivityIndicator color={COLORS.bg} />
+            ) : (
+              <Text style={styles.primaryText}>Tomar foto y analizar</Text>
+            )}
+          </Pressable>
+          <Pressable
+            disabled={isAnalyzing || !canAnalyze}
+            onPress={chooseFromGalleryAndAnalyze}
+            style={({ pressed }) => [
+              styles.galleryButton,
+              styles.actionButton,
+              pressed && styles.pressed,
+              (isAnalyzing || !canAnalyze) && styles.disabled,
+            ]}
+          >
+            <Text style={styles.galleryText}>Elegir de la galería</Text>
+          </Pressable>
+        </View>
       ) : (
         <View style={styles.scanHintCard}>
           {isLookingUpBarcode ? (
@@ -724,11 +796,11 @@ const styles = StyleSheet.create({
     color: COLORS.bg,
   },
   cameraCard: {
-    aspectRatio: 3 / 4,
     backgroundColor: COLORS.panelStrong,
     borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
+    height: 260,
     marginBottom: 16,
     overflow: "hidden",
   },
@@ -747,6 +819,29 @@ const styles = StyleSheet.create({
     color: COLORS.bg,
     fontSize: 15,
     fontWeight: "900",
+    textAlign: "center",
+  },
+  actionRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  actionButton: {
+    flex: 1,
+    minHeight: 54,
+  },
+  galleryButton: {
+    alignItems: "center",
+    borderColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+  },
+  galleryText: {
+    color: COLORS.brass,
+    fontSize: 14,
+    fontWeight: "900",
+    textAlign: "center",
   },
   scanHintCard: {
     alignItems: "center",

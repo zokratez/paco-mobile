@@ -53,6 +53,12 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "PACO usa tu galería solo cuando eliges una foto de comida para estimar calorías y macros."
+        }
+      ],
+      [
         "expo-secure-store",
         {
           "faceIDPermission": "Allow PACO to use Face ID when protecting local app data."
