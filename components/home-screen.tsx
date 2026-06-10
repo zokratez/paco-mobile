@@ -7,12 +7,11 @@ import {
   Text,
   View,
 } from "react-native";
-import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
-import { getSupabase } from "../lib/supabase";
+import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
 import { CoachScreen } from "./coach-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
 import { HealthKitSignals } from "./healthkit-signals";
@@ -36,25 +35,6 @@ type ScreenKey =
   | "symptom"
   | "coach";
 
-type HomeData = {
-  caloriesIn: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  waterMl: number;
-  latestWeightKg: number | null;
-  latestDoseName: string | null;
-  sleepAvgHours: number | null;
-  targets: {
-    calories: number | null;
-    proteinG: number | null;
-    carbsG: number | null;
-    fatG: number | null;
-    goalType: string | null;
-    source: string | null;
-  };
-};
-
 const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "dose", label: "Dose" },
   { key: "food", label: "Food" },
@@ -66,143 +46,11 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "coach", label: "Coach" },
 ];
 
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-async function loadHomeData(userId: string): Promise<HomeData> {
-  const supabase = getSupabase();
-  const today = todayKey();
-  const cutoff7 = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-
-  const [foodRes, waterRes, weightRes, doseRes, sleepRes, profileRes] = await Promise.all([
-    supabase
-      .from("food_photos")
-      .select("eaten_at, calories_estimate, protein_g, carbs_g, fat_g")
-      .eq("user_id", userId)
-      .gte("eaten_at", today),
-    supabase
-      .from("water_entries")
-      .select("drank_at, amount_ml")
-      .eq("user_id", userId)
-      .gte("drank_at", today),
-    supabase
-      .from("weight_entries")
-      .select("weight_kg")
-      .eq("user_id", userId)
-      .order("measured_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("doses")
-      .select("peptide_name")
-      .eq("user_id", userId)
-      .order("taken_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("sleep_entries")
-      .select("slept_at, hours")
-      .eq("user_id", userId)
-      .gte("slept_at", cutoff7),
-    supabase
-      .from("profiles")
-      .select(
-        "daily_calorie_target, protein_target_g, carbs_target_g, fat_target_g, nutrition_goal_type, nutrition_targets_source",
-      )
-      .eq("id", userId)
-      .maybeSingle(),
-  ]);
-
-  if (foodRes.error) throw foodRes.error;
-  if (waterRes.error) throw waterRes.error;
-  if (weightRes.error) throw weightRes.error;
-  if (doseRes.error) throw doseRes.error;
-  if (sleepRes.error) throw sleepRes.error;
-  if (profileRes.error) throw profileRes.error;
-
-  const foodRows = (foodRes.data ?? []).filter((row) =>
-    String(row.eaten_at).startsWith(today),
-  );
-  const waterRows = (waterRes.data ?? []).filter((row) =>
-    String(row.drank_at).startsWith(today),
-  );
-  const caloriesIn = foodRows.reduce(
-    (sum, row) => sum + (Number(row.calories_estimate) || 0),
-    0,
-  );
-  const proteinG = foodRows.reduce(
-    (sum, row) => sum + (Number(row.protein_g) || 0),
-    0,
-  );
-  const carbsG = foodRows.reduce(
-    (sum, row) => sum + (Number(row.carbs_g) || 0),
-    0,
-  );
-  const fatG = foodRows.reduce(
-    (sum, row) => sum + (Number(row.fat_g) || 0),
-    0,
-  );
-  const waterMl = waterRows.reduce(
-    (sum, row) => sum + (Number(row.amount_ml) || 0),
-    0,
-  );
-  const sleepRows = sleepRes.data ?? [];
-  const sleepAvgHours =
-    sleepRows.length > 0
-      ? sleepRows.reduce((sum, row) => sum + (Number(row.hours) || 0), 0) /
-        sleepRows.length
-      : null;
-
-  return {
-    caloriesIn,
-    proteinG,
-    carbsG,
-    fatG,
-    waterMl,
-    latestWeightKg:
-      weightRes.data?.weight_kg === undefined || weightRes.data?.weight_kg === null
-        ? null
-        : Number(weightRes.data.weight_kg),
-    latestDoseName: doseRes.data?.peptide_name ?? null,
-    sleepAvgHours,
-    targets: {
-      calories:
-        profileRes.data?.daily_calorie_target === null ||
-        profileRes.data?.daily_calorie_target === undefined
-          ? null
-          : Number(profileRes.data.daily_calorie_target),
-      proteinG:
-        profileRes.data?.protein_target_g === null ||
-        profileRes.data?.protein_target_g === undefined
-          ? null
-          : Number(profileRes.data.protein_target_g),
-      carbsG:
-        profileRes.data?.carbs_target_g === null ||
-        profileRes.data?.carbs_target_g === undefined
-          ? null
-          : Number(profileRes.data.carbs_target_g),
-      fatG:
-        profileRes.data?.fat_target_g === null ||
-        profileRes.data?.fat_target_g === undefined
-          ? null
-          : Number(profileRes.data.fat_target_g),
-      goalType: profileRes.data?.nutrition_goal_type ?? null,
-      source: profileRes.data?.nutrition_targets_source ?? null,
-    },
-  };
-}
-
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { signOut, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
-
-  const homeQuery = useQuery({
-    queryKey: ["native-home", user?.id],
-    queryFn: () => loadHomeData(user!.id),
-    enabled: Boolean(user?.id),
-  });
+  const userContext = useSharedUserContext();
 
   const onSaved = () => setScreen("today");
 
@@ -217,14 +65,14 @@ export function HomeScreen() {
     if (screen === "coach") return <CoachScreen />;
     return (
       <TodayContent
-        data={homeQuery.data}
-        error={homeQuery.error}
-        isLoading={homeQuery.isLoading}
+        data={userContext.data}
+        error={userContext.error}
+        isLoading={userContext.isLoading}
         onSignOut={signOut}
         userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
-  }, [homeQuery.data, homeQuery.error, homeQuery.isLoading, screen, signOut, user?.email, user?.id]);
+  }, [screen, signOut, user?.email, user?.id, userContext.data, userContext.error, userContext.isLoading]);
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
@@ -261,7 +109,7 @@ function TodayContent({
   onSignOut,
   userLabel,
 }: {
-  data?: HomeData;
+  data?: UserContextData;
   error: Error | null;
   isLoading: boolean;
   onSignOut: () => void;
@@ -291,6 +139,7 @@ function TodayContent({
 
       {data && (
         <>
+          <FantasmaObserver data={data} />
           <View style={styles.grid}>
             <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
             <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
@@ -331,7 +180,37 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
-function MacroTargets({ data }: { data: HomeData }) {
+function FantasmaObserver({ data }: { data: UserContextData }) {
+  const proteinTarget = data.targets.proteinG;
+  const proteinShort =
+    proteinTarget !== null ? Math.max(0, Math.round(proteinTarget - data.proteinG)) : 0;
+  const hydrationLow = data.doseCountToday > 0 && data.waterMl < 1500;
+  const foodStreak = data.streaks.foodDays7 >= 3;
+  const weightLine =
+    data.latestWeightKg === null
+      ? "Aún no hay peso reciente; cuando lo registres, podré comparar tu mapa."
+      : `Tu último peso registrado es ${data.latestWeightKg.toFixed(1)} kg. Lo observo como señal, no diagnóstico.`;
+
+  let body = "Estoy leyendo el mapa de hoy. Registra una señal y te digo qué cambió.";
+  if (hydrationLow) {
+    body = `Hoy aparece dosis en el mapa. También veo poca agua registrada; la literatura suele cuidar hidratación en estos días. Verifícalo con tu médico.`;
+  } else if (proteinShort > 0 && data.proteinG > 0) {
+    body = `La literatura suele priorizar proteína en trayectos GLP-1. Te faltan cerca de ${proteinShort} g contra tu meta; verifica tu plan con tu médico.`;
+  } else if (foodStreak) {
+    body = `Hay comida registrada en ${data.streaks.foodDays7} de los últimos 7 días. Eso ya es una línea, no un punto suelto.`;
+  } else {
+    body = weightLine;
+  }
+
+  return (
+    <View style={styles.fantasmaCard}>
+      <Text style={styles.fantasmaLabel}>EL FANTASMA OBSERVA</Text>
+      <Text style={styles.fantasmaText}>{body}</Text>
+    </View>
+  );
+}
+
+function MacroTargets({ data }: { data: UserContextData }) {
   const hasAnyTarget =
     data.targets.calories !== null ||
     data.targets.proteinG !== null ||
@@ -493,6 +372,28 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: COLORS.danger,
+  },
+  fantasmaCard: {
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.brass,
+    borderRadius: 24,
+    borderWidth: 1,
+    marginBottom: 14,
+    padding: 18,
+  },
+  fantasmaLabel: {
+    color: COLORS.brass,
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 2.4,
+    textTransform: "uppercase",
+  },
+  fantasmaText: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: "700",
+    lineHeight: 22,
+    marginTop: 10,
   },
   grid: {
     flexDirection: "row",

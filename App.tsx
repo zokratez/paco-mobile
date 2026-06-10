@@ -8,6 +8,7 @@ import { AuthScreen } from "./components/auth-screen";
 import { HomeScreen } from "./components/home-screen";
 import { COLORS } from "./constants/theme";
 import { AuthProvider, useAuth } from "./contexts/auth-context";
+import { SharedUserContextProvider } from "./contexts/user-context";
 
 const queryClient = new QueryClient();
 
@@ -26,7 +27,13 @@ function AppContent() {
     );
   }
 
-  return session ? <HomeScreen /> : <AuthScreen />;
+  return session ? (
+    <SharedUserContextProvider>
+      <HomeScreen />
+    </SharedUserContextProvider>
+  ) : (
+    <AuthScreen />
+  );
 }
 
 export default function App() {

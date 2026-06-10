@@ -90,6 +90,7 @@ function useLogMutation(action: () => Promise<void>, onSaved: () => void) {
       setTone("success");
       setMessage("Saved.");
       await queryClient.invalidateQueries({ queryKey: ["native-home"] });
+      await queryClient.invalidateQueries({ queryKey: ["native-user-context"] });
       onSaved();
     },
     onError: (error) => {
