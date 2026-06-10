@@ -1,4 +1,5 @@
 import type { UserContextData } from "../contexts/user-context";
+import { getSupabase } from "./supabase";
 
 export type FantasmaMessage = {
   role: "user" | "assistant";
@@ -15,6 +16,8 @@ export type FantasmaProvider = {
   send: (input: FantasmaProviderInput) => Promise<FantasmaMessage>;
 };
 
+const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
+
 export const stubFantasmaProvider: FantasmaProvider = {
   async send({ observation, context }) {
     const proteinTarget = context.targets.proteinG;
@@ -29,3 +32,59 @@ export const stubFantasmaProvider: FantasmaProvider = {
     };
   },
 };
+
+function fantasmaErrorMessage(code: unknown) {
+  if (code === "quota_exhausted") {
+    return "El Fantasma llegó al límite por hoy.";
+  }
+  if (code === "unauthorized") {
+    return "Inicia sesión para hablar con El Fantasma.";
+  }
+  return "El Fantasma no respondió. Inténtalo de nuevo.";
+}
+
+export const viaFantasmaProvider: FantasmaProvider = {
+  async send({ messages, context }) {
+    const {
+      data: { session },
+    } = await getSupabase().auth.getSession();
+    if (!session?.access_token) {
+      throw new Error("Inicia sesión para hablar con El Fantasma.");
+    }
+
+    const baseUrl =
+      process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, "") ??
+      DEFAULT_WEB_BASE_URL;
+
+    const response = await fetch(`${baseUrl}/api/fantasma`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messages,
+        context,
+        locale: "es",
+      }),
+    });
+
+    const payload = (await response.json().catch(() => ({}))) as {
+      message?: FantasmaMessage;
+      error?: string;
+    };
+
+    if (!response.ok) {
+      throw new Error(fantasmaErrorMessage(payload.error));
+    }
+    if (!payload.message?.content) {
+      throw new Error("El Fantasma no respondió. Inténtalo de nuevo.");
+    }
+
+    return payload.message;
+  },
+};
+
+// Spend gate: keep the local stub active until Sam funds the provider and
+// Claude verifies one real reply plus cost.
+export const activeFantasmaProvider = stubFantasmaProvider;

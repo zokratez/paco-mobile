@@ -12,8 +12,8 @@ import {
 import { COLORS, RADIUS } from "../constants/theme";
 import type { UserContextData } from "../contexts/user-context";
 import {
+  activeFantasmaProvider,
   type FantasmaMessage,
-  stubFantasmaProvider,
 } from "../lib/fantasma-provider";
 
 export function FantasmaChatScreen({
@@ -44,7 +44,7 @@ export function FantasmaChatScreen({
     setIsSending(true);
     setError(null);
     try {
-      const reply = await stubFantasmaProvider.send({
+      const reply = await activeFantasmaProvider.send({
         messages: nextMessages,
         observation,
         context,
