@@ -192,10 +192,10 @@ function FantasmaObserver({ data }: { data: UserContextData }) {
       : `Tu último peso registrado es ${data.latestWeightKg.toFixed(1)} kg. Lo observo como señal, no diagnóstico.`;
 
   let body = "Estoy leyendo el mapa de hoy. Registra una señal y te digo qué cambió.";
-  if (proteinShort > 0) {
-    body = `La literatura suele priorizar proteína en trayectos GLP-1. Te faltan cerca de ${proteinShort} g contra tu meta; verifica tu plan con tu médico.`;
-  } else if (hydrationLow) {
+  if (hydrationLow) {
     body = `Hoy aparece dosis en el mapa. También veo poca agua registrada; la literatura suele cuidar hidratación en estos días. Verifícalo con tu médico.`;
+  } else if (proteinShort > 0 && data.proteinG > 0) {
+    body = `La literatura suele priorizar proteína en trayectos GLP-1. Te faltan cerca de ${proteinShort} g contra tu meta; verifica tu plan con tu médico.`;
   } else if (foodStreak) {
     body = `Hay comida registrada en ${data.streaks.foodDays7} de los últimos 7 días. Eso ya es una línea, no un punto suelto.`;
   } else {
