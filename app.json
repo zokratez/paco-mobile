@@ -27,7 +27,7 @@
         "com.apple.developer.healthkit": true
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "PACO uses the camera only when you choose to scan a meal for a nutrition estimate.",
+        "NSCameraUsageDescription": "PACO usa la cámara para escanear tu comida y estimar calorías y macros.",
         "NSHealthShareUsageDescription": "PACO reads steps, active energy, and weight to show your daily health signals.",
         "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it."
       }
@@ -48,7 +48,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "PACO uses the camera only when you choose to scan a meal for a nutrition estimate.",
+          "cameraPermission": "PACO usa la cámara para escanear tu comida y estimar calorías y macros.",
           "recordAudioAndroid": false
         }
       ],
