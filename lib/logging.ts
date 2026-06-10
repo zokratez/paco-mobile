@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabase";
+import type { FoodScanImage } from "./food-scanner/types";
 
 export type DoseUnit = "mg" | "mcg";
 export type DoseFrequency =
@@ -31,6 +32,32 @@ export type SymptomCategory =
   | "headache"
   | "injection_site"
   | "other";
+
+function base64ToArrayBuffer(base64: string) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const clean = base64.replace(/=+$/, "");
+  const bytes: number[] = [];
+
+  for (let index = 0; index < clean.length; index += 4) {
+    const chunk =
+      (chars.indexOf(clean[index] ?? "A") << 18) |
+      (chars.indexOf(clean[index + 1] ?? "A") << 12) |
+      ((chars.indexOf(clean[index + 2] ?? "A") & 63) << 6) |
+      (chars.indexOf(clean[index + 3] ?? "A") & 63);
+
+    bytes.push((chunk >> 16) & 255);
+    if (index + 2 < clean.length) bytes.push((chunk >> 8) & 255);
+    if (index + 3 < clean.length) bytes.push(chunk & 255);
+  }
+
+  return new Uint8Array(bytes).buffer;
+}
+
+function storageExtension(mimeType?: string) {
+  if (mimeType === "image/png") return "png";
+  if (mimeType === "image/webp") return "webp";
+  return "jpg";
+}
 
 async function currentUserId() {
   const {
@@ -99,12 +126,30 @@ export async function logFood(input: {
   proteinG: number | null;
   carbsG: number | null;
   fatG: number | null;
+  image?: FoodScanImage | null;
 }) {
   const userId = await currentUserId();
-  const { error } = await getSupabase().from("food_photos").insert({
+  const supabase = getSupabase();
+  let storagePath: string | null = null;
+
+  if (input.image?.base64) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    storagePath = `${userId}/${id}.${storageExtension(input.image.mimeType)}`;
+    const upload = await supabase.storage
+      .from("food-photos")
+      .upload(storagePath, base64ToArrayBuffer(input.image.base64), {
+        cacheControl: "3600",
+        contentType: input.image.mimeType ?? "image/jpeg",
+        upsert: false,
+      });
+
+    if (upload.error) throw upload.error;
+  }
+
+  const { error } = await supabase.from("food_photos").insert({
     user_id: userId,
     eaten_at: input.eatenAt.toISOString(),
-    storage_path: null,
+    storage_path: storagePath,
     meal_type: input.mealType,
     description: input.description,
     calories_estimate: input.calories,
@@ -112,7 +157,10 @@ export async function logFood(input: {
     carbs_g: input.carbsG,
     fat_g: input.fatG,
   });
-  if (error) throw error;
+  if (error) {
+    if (storagePath) await supabase.storage.from("food-photos").remove([storagePath]);
+    throw error;
+  }
 }
 
 export async function logWater(input: {
