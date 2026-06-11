@@ -55,8 +55,10 @@ export const viaFantasmaProvider: FantasmaProvider = {
     const baseUrl =
       process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, "") ??
       DEFAULT_WEB_BASE_URL;
+    const fantasmaUrl = `${baseUrl}/api/fantasma`;
 
-    const response = await fetch(`${baseUrl}/api/fantasma`, {
+    console.log("[fantasma] POST", fantasmaUrl, "session", Boolean(session.access_token));
+    const response = await fetch(fantasmaUrl, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${session.access_token}`,
@@ -68,6 +70,7 @@ export const viaFantasmaProvider: FantasmaProvider = {
         locale: "es",
       }),
     });
+    console.log("[fantasma] status", response.status);
 
     const payload = (await response.json().catch(() => ({}))) as {
       message?: FantasmaMessage;
