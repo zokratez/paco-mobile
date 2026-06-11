@@ -85,6 +85,6 @@ export const viaFantasmaProvider: FantasmaProvider = {
   },
 };
 
-// Spend gate: keep the local stub active until Sam funds the provider and
-// Claude verifies one real reply plus cost.
-export const activeFantasmaProvider = stubFantasmaProvider;
+// Spend gate test: Sam approved exactly one real reply against the via
+// backend; the Anthropic key remains server-side.
+export const activeFantasmaProvider = viaFantasmaProvider;
