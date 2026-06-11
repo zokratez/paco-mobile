@@ -11,3 +11,5 @@ Treat this as a pre-merge self-check before marking any screen or feature piece 
 - Error and state copy is localized.
 - All user-facing strings are i18n'd in ES and EN from the first commit.
 - Chat screens: the message list owns the viewport. Persistent chrome such as headers and context cards should use at most about 15% of screen height once conversation starts; context collapses to chips.
+- Chat screens use message alignment to communicate speaker: user messages align right, assistant/system messages align left, and repeated speaker labels are avoided unless needed for accessibility.
+- Chat scroll behavior is intentional: sending scrolls to bottom; receiving a long reply scrolls so the top of the new reply is visible for top-down reading.

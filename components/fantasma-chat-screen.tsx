@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -29,6 +30,8 @@ export function FantasmaChatScreen({
   onBack: () => void;
 }) {
   const scrollViewRef = useRef<ScrollViewType | null>(null);
+  const messageLayoutsRef = useRef<Record<number, { height: number; y: number }>>({});
+  const pendingReplyIndexRef = useRef<number | null>(null);
   const [input, setInput] = useState("");
   const [isContextExpanded, setIsContextExpanded] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -50,8 +53,29 @@ export function FantasmaChatScreen({
     });
   };
 
+  const scrollToMessageTop = (index: number) => {
+    requestAnimationFrame(() => {
+      const layout = messageLayoutsRef.current[index];
+      if (!layout) return;
+      scrollViewRef.current?.scrollTo({
+        animated: true,
+        y: Math.max(0, layout.y - 10),
+      });
+    });
+  };
+
+  const handleMessageLayout = (index: number, event: LayoutChangeEvent) => {
+    messageLayoutsRef.current[index] = event.nativeEvent.layout;
+    if (pendingReplyIndexRef.current === index) {
+      pendingReplyIndexRef.current = null;
+      scrollToMessageTop(index);
+    }
+  };
+
   useEffect(() => {
-    scrollToLatest();
+    if (pendingReplyIndexRef.current === null) {
+      scrollToLatest();
+    }
   }, [messages.length]);
 
   const send = async () => {
@@ -68,6 +92,7 @@ export function FantasmaChatScreen({
         observation,
         context,
       });
+      pendingReplyIndexRef.current = nextMessages.length;
       setMessages([...nextMessages, reply]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "El Fantasma no respondió.");
@@ -131,14 +156,14 @@ export function FantasmaChatScreen({
         {messages.map((message, index) => (
           <View
             key={`${message.role}-${index}`}
+            onLayout={(event) => handleMessageLayout(index, event)}
             style={[
+              styles.messageRow,
+              message.role === "user" ? styles.userRow : styles.assistantRow,
               styles.bubble,
               message.role === "user" ? styles.userBubble : styles.assistantBubble,
             ]}
           >
-            <Text style={styles.role}>
-              {message.role === "user" ? "Tú" : "El Fantasma"}
-            </Text>
             <Text style={styles.messageText}>{message.content}</Text>
           </View>
         ))}
@@ -274,7 +299,10 @@ const styles = StyleSheet.create({
   },
   threadContent: {
     gap: 12,
-    paddingBottom: 20,
+    paddingBottom: 14,
+  },
+  messageRow: {
+    maxWidth: "82%",
   },
   bubble: {
     borderColor: COLORS.border,
@@ -282,19 +310,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
   },
+  assistantRow: {
+    alignSelf: "flex-start",
+  },
+  userRow: {
+    alignSelf: "flex-end",
+  },
   userBubble: {
     backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.brass,
   },
   assistantBubble: {
     backgroundColor: COLORS.panel,
-  },
-  role: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.4,
-    marginBottom: 7,
-    textTransform: "uppercase",
   },
   messageText: {
     color: COLORS.text,
@@ -308,7 +335,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   composer: {
+    alignItems: "flex-end",
+    flexDirection: "row",
     gap: 10,
+    paddingTop: 10,
   },
   input: {
     backgroundColor: COLORS.panelStrong,
@@ -316,9 +346,12 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.input,
     borderWidth: 1,
     color: COLORS.text,
+    flex: 1,
     fontSize: 16,
-    minHeight: 82,
-    padding: 14,
+    maxHeight: 108,
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     textAlignVertical: "top",
   },
   sendButton: {
@@ -326,7 +359,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
     justifyContent: "center",
-    minHeight: 50,
+    minHeight: 54,
+    paddingHorizontal: 18,
   },
   sendText: {
     color: COLORS.bg,
