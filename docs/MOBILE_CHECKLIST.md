@@ -1,7 +1,13 @@
 # PACO Mobile Checklist
 
-## Chat, Feed, And Scrollable List Behavior
+## UX-Completeness Checklist
+
+Treat this as a pre-merge self-check before marking any screen or feature piece done.
 
 - Any scrollable message/feed list autoscrolls to newest on mount and whenever a new item is added.
-- Input bars never cover content; chat/feed screens with composers must be keyboard-aware.
+- Input bars and keyboards never cover content; screens with composers must use keyboard-aware layout such as `KeyboardAvoidingView`.
 - Newest content must be visible without manual scrolling.
+- Every state is rendered: loading, empty, error, and success.
+- Error and state copy is localized.
+- All user-facing strings are i18n'd in ES and EN from the first commit.
+- Chat screens: the message list owns the viewport. Persistent chrome such as headers and context cards should use at most about 15% of screen height once conversation starts; context collapses to chips.

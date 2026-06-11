@@ -30,6 +30,7 @@ export function FantasmaChatScreen({
 }) {
   const scrollViewRef = useRef<ScrollViewType | null>(null);
   const [input, setInput] = useState("");
+  const [isContextExpanded, setIsContextExpanded] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<FantasmaMessage[]>([
@@ -38,6 +39,10 @@ export function FantasmaChatScreen({
       content: observation,
     },
   ]);
+  const hasConversation = messages.length > 1;
+  const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
+    context.waterMl,
+  )}ml · ${context.doseCountToday} dosis`;
 
   const scrollToLatest = () => {
     requestAnimationFrame(() => {
@@ -77,22 +82,44 @@ export function FantasmaChatScreen({
       keyboardVerticalOffset={18}
       style={styles.wrap}
     >
-      <Pressable onPress={onBack} style={styles.backButton}>
-        <Text style={styles.backText}>Volver</Text>
-      </Pressable>
-      <Text style={styles.kicker}>EL FANTASMA</Text>
-      <Text style={styles.title}>Conversación</Text>
-      <Text style={styles.subtitle}>
-        Recibe tu observación y el mapa actual como contexto inicial.
-      </Text>
+      {hasConversation ? (
+        <View style={styles.compactHeader}>
+          <Pressable onPress={onBack} style={styles.compactBackButton}>
+            <Text style={styles.backText}>Volver</Text>
+          </Pressable>
+          <Text style={styles.compactTitle}>EL FANTASMA</Text>
+        </View>
+      ) : (
+        <>
+          <Pressable onPress={onBack} style={styles.backButton}>
+            <Text style={styles.backText}>Volver</Text>
+          </Pressable>
+          <Text style={styles.kicker}>EL FANTASMA</Text>
+          <Text style={styles.title}>Conversación</Text>
+          <Text style={styles.subtitle}>
+            Recibe tu observación y el mapa actual como contexto inicial.
+          </Text>
+        </>
+      )}
 
-      <View style={styles.contextCard}>
-        <Text style={styles.contextLabel}>Mapa cargado</Text>
-        <Text style={styles.contextText}>
-          {Math.round(context.proteinG)} g proteína · {Math.round(context.waterMl)} ml agua ·{" "}
-          {context.doseCountToday} dosis hoy · {context.streaks.loggingDays7}/7 días con señales
+      <Pressable
+        onPress={() => setIsContextExpanded((current) => !current)}
+        style={styles.contextChip}
+      >
+        <Text style={styles.contextChipText}>
+          Mapa: {contextSummary} {isContextExpanded ? "▴" : "▾"}
         </Text>
-      </View>
+      </Pressable>
+
+      {isContextExpanded && (
+        <View style={styles.contextCard}>
+          <Text style={styles.contextLabel}>Mapa cargado</Text>
+          <Text style={styles.contextText}>
+            {Math.round(context.proteinG)} g proteína · {Math.round(context.waterMl)} ml agua ·{" "}
+            {context.doseCountToday} dosis hoy · {context.streaks.loggingDays7}/7 días con señales
+          </Text>
+        </View>
+      )}
 
       <ScrollView
         contentContainerStyle={styles.threadContent}
@@ -166,6 +193,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
+  compactHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 10,
+  },
+  compactBackButton: {
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  compactTitle: {
+    color: COLORS.brass,
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "900",
+    letterSpacing: 3,
+  },
   kicker: {
     color: COLORS.brass,
     fontSize: 11,
@@ -190,8 +237,23 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 20,
     borderWidth: 1,
-    marginTop: 14,
+    marginTop: 8,
     padding: 14,
+  },
+  contextChip: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  contextChipText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
   },
   contextLabel: {
     color: COLORS.brass,
@@ -208,7 +270,7 @@ const styles = StyleSheet.create({
   },
   thread: {
     flex: 1,
-    marginTop: 16,
+    marginTop: 10,
   },
   threadContent: {
     gap: 12,

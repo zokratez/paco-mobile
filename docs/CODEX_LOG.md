@@ -1,0 +1,8 @@
+# Codex Log
+
+- 2026-06-11: Fantasma live call failed because Anthropic received a message array starting with `assistant`; fixed by stripping leading assistant messages in the route before forwarding; rule going forward: Anthropic `messages` arrays must start with role `user`.
+- 2026-06-11: Mobile could not reach the Fantasma preview endpoint because Vercel Preview Deployment Protection intercepted requests; fixed by deploying the endpoint behind the production alias; rule going forward: mobile hits the production alias unless a preview bypass token is explicitly configured.
+- 2026-06-11: Fantasma testing kept using stale endpoint behavior after env/base-URL changes; fixed with a hard rebuild and reinstall; rule going forward: base-URL, env, and provider changes need a full rebuild, not Cmd+R.
+- 2026-06-11: Fantasma failures were hidden behind generic app copy; fixed by logging resolved URL, session-bool, and HTTP status around the fetch; rule going forward: instrument and read the real error before guessing after any failed external call.
+- 2026-06-11: Fantasma chat hid newest messages behind scroll/keyboard behavior; fixed with autoscroll and keyboard-aware layout; rule going forward: every screen with chat/feed/list content must autoscroll to newest, keep inputs from covering content, and render loading, empty, error, and success states.
+- 2026-06-11: Fantasma chat chrome consumed too much screen space and markdown appeared as literal asterisks; fixed by collapsing chat chrome/context into compact rows and forcing Fantasma server replies to plain text; rule going forward: chat message lists own the viewport and model prompts should request plain text when no markdown renderer exists.
