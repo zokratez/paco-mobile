@@ -18,6 +18,29 @@ export type FantasmaProvider = {
 
 const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
 
+export type FantasmaErrorCode =
+  | "quota_exhausted"
+  | "trial_expired"
+  | "unauthorized"
+  | "generic";
+
+export class FantasmaProviderError extends Error {
+  code: FantasmaErrorCode;
+  status?: number;
+
+  constructor(code: FantasmaErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = "FantasmaProviderError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function currentLocale(): "es" | "en" {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return locale.toLowerCase().startsWith("en") ? "en" : "es";
+}
+
 export const stubFantasmaProvider: FantasmaProvider = {
   async send({ observation, context }) {
     const proteinTarget = context.targets.proteinG;
@@ -33,23 +56,45 @@ export const stubFantasmaProvider: FantasmaProvider = {
   },
 };
 
-function fantasmaErrorMessage(code: unknown) {
+function fantasmaErrorMessage(code: unknown, locale: "es" | "en") {
+  if (code === "trial_expired") {
+    return locale === "en"
+      ? "Your 24-hour El Fantasma trial ended. Go Pro to keep the conversation open."
+      : "Tu prueba de 24 horas de El Fantasma terminó. Hazte Pro para seguir conversando.";
+  }
   if (code === "quota_exhausted") {
-    return "El Fantasma llegó al límite por hoy.";
+    return locale === "en"
+      ? "El Fantasma reached today's limit."
+      : "El Fantasma llegó al límite por hoy.";
   }
   if (code === "unauthorized") {
-    return "Inicia sesión para hablar con El Fantasma.";
+    return locale === "en"
+      ? "Sign in to talk with El Fantasma."
+      : "Inicia sesión para hablar con El Fantasma.";
   }
-  return "El Fantasma no respondió. Inténtalo de nuevo.";
+  return locale === "en"
+    ? "El Fantasma did not answer. Try again."
+    : "El Fantasma no respondió. Inténtalo de nuevo.";
+}
+
+function fantasmaErrorCode(code: unknown): FantasmaErrorCode {
+  if (code === "quota_exhausted") return "quota_exhausted";
+  if (code === "trial_expired") return "trial_expired";
+  if (code === "unauthorized") return "unauthorized";
+  return "generic";
 }
 
 export const viaFantasmaProvider: FantasmaProvider = {
   async send({ messages, context }) {
+    const locale = currentLocale();
     const {
       data: { session },
     } = await getSupabase().auth.getSession();
     if (!session?.access_token) {
-      throw new Error("Inicia sesión para hablar con El Fantasma.");
+      throw new FantasmaProviderError(
+        "unauthorized",
+        fantasmaErrorMessage("unauthorized", locale),
+      );
     }
 
     const baseUrl =
@@ -67,7 +112,7 @@ export const viaFantasmaProvider: FantasmaProvider = {
       body: JSON.stringify({
         messages,
         context,
-        locale: "es",
+        locale,
       }),
     });
     console.log("[fantasma] status", response.status);
@@ -78,10 +123,15 @@ export const viaFantasmaProvider: FantasmaProvider = {
     };
 
     if (!response.ok) {
-      throw new Error(fantasmaErrorMessage(payload.error));
+      const code = fantasmaErrorCode(payload.error);
+      throw new FantasmaProviderError(
+        code,
+        fantasmaErrorMessage(code, locale),
+        response.status,
+      );
     }
     if (!payload.message?.content) {
-      throw new Error("El Fantasma no respondió. Inténtalo de nuevo.");
+      throw new FantasmaProviderError("generic", fantasmaErrorMessage("generic", locale));
     }
 
     return payload.message;

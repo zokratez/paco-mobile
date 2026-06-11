@@ -17,8 +17,32 @@ import { COLORS, RADIUS } from "../constants/theme";
 import type { UserContextData } from "../contexts/user-context";
 import {
   activeFantasmaProvider,
+  FantasmaProviderError,
   type FantasmaMessage,
 } from "../lib/fantasma-provider";
+
+function currentLocale(): "es" | "en" {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return locale.toLowerCase().startsWith("en") ? "en" : "es";
+}
+
+function trialExpiredCopy(locale: "es" | "en") {
+  if (locale === "en") {
+    return {
+      title: "El Fantasma trial ended",
+      body: "You had 24 hours to try the conversation. Go Pro to keep this inner voice open.",
+      action: "Go Pro",
+      placeholder: "Native Pro checkout arrives with SAM-71.",
+    };
+  }
+
+  return {
+    title: "Terminó la prueba de El Fantasma",
+    body: "Tuviste 24 horas para probar la conversación. Hazte Pro para mantener abierta esta voz interior.",
+    action: "Hazte Pro",
+    placeholder: "El pago nativo llega con SAM-71.",
+  };
+}
 
 export function FantasmaChatScreen({
   context,
@@ -35,6 +59,7 @@ export function FantasmaChatScreen({
   const [input, setInput] = useState("");
   const [isContextExpanded, setIsContextExpanded] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isTrialExpired, setIsTrialExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<FantasmaMessage[]>([
     {
@@ -46,6 +71,8 @@ export function FantasmaChatScreen({
   const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
+  const locale = currentLocale();
+  const expiredCopy = trialExpiredCopy(locale);
 
   const scrollToLatest = () => {
     requestAnimationFrame(() => {
@@ -85,6 +112,7 @@ export function FantasmaChatScreen({
     setMessages(nextMessages);
     setInput("");
     setIsSending(true);
+    setIsTrialExpired(false);
     setError(null);
     try {
       const reply = await activeFantasmaProvider.send({
@@ -95,6 +123,9 @@ export function FantasmaChatScreen({
       pendingReplyIndexRef.current = nextMessages.length;
       setMessages([...nextMessages, reply]);
     } catch (err) {
+      if (err instanceof FantasmaProviderError && err.code === "trial_expired") {
+        setIsTrialExpired(true);
+      }
       setError(err instanceof Error ? err.message : "El Fantasma no respondió.");
     } finally {
       setIsSending(false);
@@ -169,7 +200,17 @@ export function FantasmaChatScreen({
         ))}
       </ScrollView>
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {isTrialExpired ? (
+        <View style={styles.trialCard}>
+          <Text style={styles.trialTitle}>{expiredCopy.title}</Text>
+          <Text style={styles.trialBody}>{error ?? expiredCopy.body}</Text>
+          <Pressable onPress={() => setError(expiredCopy.placeholder)} style={styles.proButton}>
+            <Text style={styles.proButtonText}>{expiredCopy.action}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        error && <Text style={styles.error}>{error}</Text>
+      )}
 
       <View style={styles.composer}>
         <TextInput
@@ -333,6 +374,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 10,
+  },
+  trialCard: {
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.brass,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 10,
+    marginBottom: 10,
+    padding: 14,
+  },
+  trialTitle: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  trialBody: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  proButton: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  proButtonText: {
+    color: COLORS.bg,
+    fontSize: 13,
+    fontWeight: "900",
   },
   composer: {
     alignItems: "flex-end",
