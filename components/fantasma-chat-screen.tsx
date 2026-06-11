@@ -65,8 +65,7 @@ export function FantasmaChatScreen({
       <Text style={styles.kicker}>EL FANTASMA</Text>
       <Text style={styles.title}>Conversación</Text>
       <Text style={styles.subtitle}>
-        Stub local, cero red. Recibe tu observación y el mapa actual como
-        contexto inicial.
+        Recibe tu observación y el mapa actual como contexto inicial.
       </Text>
 
       <View style={styles.contextCard}>
