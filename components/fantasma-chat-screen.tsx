@@ -1,8 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
+  type ScrollView as ScrollViewType,
   StyleSheet,
   Text,
   TextInput,
@@ -25,6 +28,7 @@ export function FantasmaChatScreen({
   observation: string;
   onBack: () => void;
 }) {
+  const scrollViewRef = useRef<ScrollViewType | null>(null);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +38,16 @@ export function FantasmaChatScreen({
       content: observation,
     },
   ]);
+
+  const scrollToLatest = () => {
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    });
+  };
+
+  useEffect(() => {
+    scrollToLatest();
+  }, [messages.length]);
 
   const send = async () => {
     const trimmed = input.trim();
@@ -58,7 +72,11 @@ export function FantasmaChatScreen({
   };
 
   return (
-    <View style={styles.wrap}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={18}
+      style={styles.wrap}
+    >
       <Pressable onPress={onBack} style={styles.backButton}>
         <Text style={styles.backText}>Volver</Text>
       </Pressable>
@@ -76,7 +94,13 @@ export function FantasmaChatScreen({
         </Text>
       </View>
 
-      <ScrollView style={styles.thread} contentContainerStyle={styles.threadContent}>
+      <ScrollView
+        contentContainerStyle={styles.threadContent}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={scrollToLatest}
+        ref={scrollViewRef}
+        style={styles.thread}
+      >
         {messages.map((message, index) => (
           <View
             key={`${message.role}-${index}`}
@@ -120,7 +144,7 @@ export function FantasmaChatScreen({
           )}
         </Pressable>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
