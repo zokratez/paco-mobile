@@ -21,6 +21,7 @@ import {
   type FantasmaMessage,
   type FantasmaProposedAction,
 } from "../lib/fantasma-provider";
+import { speakFantasmaReply, stopFantasmaTts } from "../lib/fantasma-tts";
 import { logFood, logWater, logWeight } from "../lib/logging";
 
 function currentLocale(): "es" | "en" {
@@ -57,6 +58,26 @@ function actionPrompt(action: FantasmaProposedAction) {
   return `¿Registro ${action.description}?`;
 }
 
+function voiceCopy(locale: "es" | "en") {
+  if (locale === "en") {
+    return {
+      listen: "Listen",
+      loading: "Loading voice...",
+      playing: "Playing",
+      stop: "Stop",
+      error: "Voice could not play. Try again.",
+    };
+  }
+
+  return {
+    listen: "Escuchar",
+    loading: "Cargando voz...",
+    playing: "Reproduciendo",
+    stop: "Detener",
+    error: "No se pudo reproducir la voz. Inténtalo de nuevo.",
+  };
+}
+
 export function FantasmaChatScreen({
   context,
   observation,
@@ -76,6 +97,9 @@ export function FantasmaChatScreen({
   const [isTrialExpired, setIsTrialExpired] = useState(false);
   const [trialMessagesRemaining, setTrialMessagesRemaining] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ttsLoadingIndex, setTtsLoadingIndex] = useState<number | null>(null);
+  const [ttsPlayingIndex, setTtsPlayingIndex] = useState<number | null>(null);
+  const [ttsErrors, setTtsErrors] = useState<Record<number, string>>({});
   const [messages, setMessages] = useState<FantasmaMessage[]>([
     {
       role: "assistant",
@@ -87,6 +111,8 @@ export function FantasmaChatScreen({
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
   const expiredCopy = trialExpiredCopy("es");
+  const locale = currentLocale();
+  const voice = voiceCopy(locale);
 
   const scrollToLatest = () => {
     requestAnimationFrame(() => {
@@ -118,6 +144,46 @@ export function FantasmaChatScreen({
       scrollToLatest();
     }
   }, [messages.length]);
+
+  useEffect(() => {
+    return () => {
+      void stopFantasmaTts();
+    };
+  }, []);
+
+  const toggleVoice = async (message: FantasmaMessage, index: number) => {
+    if (message.role !== "assistant" || !message.content.trim()) return;
+
+    if (ttsPlayingIndex === index || ttsLoadingIndex === index) {
+      await stopFantasmaTts();
+      setTtsPlayingIndex(null);
+      setTtsLoadingIndex(null);
+      return;
+    }
+
+    setTtsErrors((current) => {
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
+    setTtsPlayingIndex(null);
+    setTtsLoadingIndex(index);
+
+    try {
+      await speakFantasmaReply(message.content, () => {
+        setTtsPlayingIndex((current) => (current === index ? null : current));
+      });
+      setTtsPlayingIndex(index);
+    } catch (err) {
+      console.error("[fantasma-tts]", err);
+      setTtsErrors((current) => ({
+        ...current,
+        [index]: err instanceof Error ? err.message : voice.error,
+      }));
+    } finally {
+      setTtsLoadingIndex((current) => (current === index ? null : current));
+    }
+  };
 
   const send = async () => {
     const trimmed = input.trim();
@@ -274,6 +340,37 @@ export function FantasmaChatScreen({
             >
               <Text style={styles.messageText}>{message.content}</Text>
             </View>
+
+            {message.role === "assistant" ? (
+              <View style={styles.voiceRow}>
+                <Pressable
+                  disabled={ttsLoadingIndex === index}
+                  onPress={() => toggleVoice(message, index)}
+                  style={({ pressed }) => [
+                    styles.voiceButton,
+                    pressed && styles.pressed,
+                    ttsPlayingIndex === index && styles.voiceButtonActive,
+                    ttsLoadingIndex === index && styles.disabled,
+                  ]}
+                >
+                  {ttsLoadingIndex === index ? (
+                    <ActivityIndicator color={COLORS.brass} size="small" />
+                  ) : (
+                    <Text style={styles.voiceButtonText}>
+                      {ttsPlayingIndex === index ? `■ ${voice.stop}` : `▶ ${voice.listen}`}
+                    </Text>
+                  )}
+                </Pressable>
+                {ttsPlayingIndex === index && (
+                  <Text style={styles.voiceStatus}>{voice.playing}</Text>
+                )}
+                {ttsLoadingIndex === index && (
+                  <Text style={styles.voiceStatus}>{voice.loading}</Text>
+                )}
+              </View>
+            ) : null}
+
+            {ttsErrors[index] ? <Text style={styles.voiceError}>{ttsErrors[index]}</Text> : null}
 
             {message.role === "assistant" && message.proposedAction ? (
               <View style={styles.actionCard}>
@@ -510,6 +607,40 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     fontSize: 15,
     lineHeight: 22,
+  },
+  voiceRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 7,
+  },
+  voiceButton: {
+    alignItems: "center",
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  voiceButtonActive: {
+    borderColor: COLORS.brass,
+  },
+  voiceButtonText: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  voiceStatus: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  voiceError: {
+    color: COLORS.danger,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 6,
   },
   actionCard: {
     backgroundColor: COLORS.panelStrong,
