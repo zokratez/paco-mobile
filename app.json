@@ -71,7 +71,8 @@
           "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it.",
           "background": false
         }
-      ]
+      ],
+      "expo-asset"
     ]
   }
 }
