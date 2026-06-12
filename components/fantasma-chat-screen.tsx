@@ -14,11 +14,48 @@ import {
 } from "react-native";
 
 import { COLORS, RADIUS } from "../constants/theme";
-import type { UserContextData } from "../contexts/user-context";
+import { type UserContextData, useSharedUserContext } from "../contexts/user-context";
 import {
   activeFantasmaProvider,
+  FantasmaProviderError,
   type FantasmaMessage,
+  type FantasmaProposedAction,
 } from "../lib/fantasma-provider";
+import { logFood, logWater, logWeight } from "../lib/logging";
+
+function currentLocale(): "es" | "en" {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return locale.toLowerCase().startsWith("en") ? "en" : "es";
+}
+
+function trialExpiredCopy(locale: "es" | "en") {
+  if (locale === "en") {
+    return {
+      title: "El Fantasma trial ended",
+      body: "Your trial messages ended. Go Pro to keep this inner voice open.",
+      action: "Go Pro",
+      placeholder: "Native Pro checkout arrives with SAM-71.",
+    };
+  }
+
+  return {
+    title: "TU PRUEBA DE EL FANTASMA TERMINÓ",
+    body: "Tus mensajes de prueba terminaron. Hazte Pro para seguir la conversación.",
+    action: "Hazte Pro",
+    placeholder: "El pago nativo llega con SAM-71.",
+  };
+}
+
+function trialRemainingLine(remaining: number) {
+  if (remaining === 1) return "Te queda 1 mensaje de prueba.";
+  return `Te quedan ${remaining} mensajes de prueba.`;
+}
+
+function actionPrompt(action: FantasmaProposedAction) {
+  if (action.type === "water") return `¿Registro ${Math.round(action.amountMl)} ml de agua?`;
+  if (action.type === "weight") return `¿Registro ${action.weightKg.toFixed(1)} kg?`;
+  return `¿Registro ${action.description}?`;
+}
 
 export function FantasmaChatScreen({
   context,
@@ -29,12 +66,15 @@ export function FantasmaChatScreen({
   observation: string;
   onBack: () => void;
 }) {
+  const sharedUserContext = useSharedUserContext();
   const scrollViewRef = useRef<ScrollViewType | null>(null);
   const messageLayoutsRef = useRef<Record<number, { height: number; y: number }>>({});
   const pendingReplyIndexRef = useRef<number | null>(null);
   const [input, setInput] = useState("");
   const [isContextExpanded, setIsContextExpanded] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [isTrialExpired, setIsTrialExpired] = useState(false);
+  const [trialMessagesRemaining, setTrialMessagesRemaining] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<FantasmaMessage[]>([
     {
@@ -46,6 +86,7 @@ export function FantasmaChatScreen({
   const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
+  const expiredCopy = trialExpiredCopy("es");
 
   const scrollToLatest = () => {
     requestAnimationFrame(() => {
@@ -85,6 +126,7 @@ export function FantasmaChatScreen({
     setMessages(nextMessages);
     setInput("");
     setIsSending(true);
+    setIsTrialExpired(false);
     setError(null);
     try {
       const reply = await activeFantasmaProvider.send({
@@ -92,12 +134,74 @@ export function FantasmaChatScreen({
         observation,
         context,
       });
+      setTrialMessagesRemaining(reply.trialMessagesRemaining);
       pendingReplyIndexRef.current = nextMessages.length;
-      setMessages([...nextMessages, reply]);
+      setMessages([
+        ...nextMessages,
+        {
+          ...reply.message,
+          actionState: reply.message.proposedAction ? "pending" : undefined,
+        },
+      ]);
     } catch (err) {
+      if (err instanceof FantasmaProviderError && err.code === "trial_expired") {
+        setIsTrialExpired(true);
+        setTrialMessagesRemaining(0);
+      }
       setError(err instanceof Error ? err.message : "El Fantasma no respondió.");
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const updateMessageActionState = (
+    index: number,
+    actionState: NonNullable<FantasmaMessage["actionState"]>,
+    actionError: string | null = null,
+  ) => {
+    setMessages((current) =>
+      current.map((message, messageIndex) =>
+        messageIndex === index ? { ...message, actionState, actionError } : message,
+      ),
+    );
+  };
+
+  const confirmProposedAction = async (message: FantasmaMessage, index: number) => {
+    const action = message.proposedAction;
+    if (!action || message.actionState === "logging" || message.actionState === "logged") return;
+
+    updateMessageActionState(index, "logging");
+    try {
+      if (action.type === "water") {
+        await logWater({
+          drankAt: new Date(),
+          amountMl: action.amountMl,
+          note: action.note ?? "Sugerido por El Fantasma",
+        });
+      } else if (action.type === "food") {
+        await logFood({
+          eatenAt: new Date(),
+          mealType: action.mealType,
+          description: action.description,
+          calories: action.calories,
+          proteinG: action.proteinG,
+          carbsG: action.carbsG,
+          fatG: action.fatG,
+        });
+      } else {
+        await logWeight({
+          measuredAt: new Date(),
+          weightKg: action.weightKg,
+          waistCm: null,
+          bodyFatPct: null,
+        });
+      }
+
+      await sharedUserContext.refresh();
+      updateMessageActionState(index, "logged");
+    } catch (err) {
+      console.error("[fantasma-action]", err);
+      updateMessageActionState(index, "error", "No se pudo registrar. Inténtalo de nuevo.");
     }
   };
 
@@ -158,18 +262,97 @@ export function FantasmaChatScreen({
             key={`${message.role}-${index}`}
             onLayout={(event) => handleMessageLayout(index, event)}
             style={[
-              styles.messageRow,
+              styles.messageGroup,
               message.role === "user" ? styles.userRow : styles.assistantRow,
-              styles.bubble,
-              message.role === "user" ? styles.userBubble : styles.assistantBubble,
             ]}
           >
-            <Text style={styles.messageText}>{message.content}</Text>
+            <View
+              style={[
+                styles.bubble,
+                message.role === "user" ? styles.userBubble : styles.assistantBubble,
+              ]}
+            >
+              <Text style={styles.messageText}>{message.content}</Text>
+            </View>
+
+            {message.role === "assistant" && message.proposedAction ? (
+              <View style={styles.actionCard}>
+                <Text style={styles.actionText}>{actionPrompt(message.proposedAction)}</Text>
+
+                {(message.actionState === undefined || message.actionState === "pending") && (
+                  <View style={styles.actionButtons}>
+                    <Pressable
+                      onPress={() => confirmProposedAction(message, index)}
+                      style={({ pressed }) => [styles.actionPrimary, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.actionPrimaryText}>Registrar</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => updateMessageActionState(index, "dismissed")}
+                      style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.actionSecondaryText}>No</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                {message.actionState === "logging" && (
+                  <View style={styles.actionStatusRow}>
+                    <ActivityIndicator color={COLORS.brass} size="small" />
+                    <Text style={styles.actionStatus}>Registrando...</Text>
+                  </View>
+                )}
+
+                {message.actionState === "logged" && (
+                  <Text style={styles.actionStatus}>Registrado.</Text>
+                )}
+
+                {message.actionState === "dismissed" && (
+                  <Text style={styles.actionStatus}>No registrado.</Text>
+                )}
+
+                {message.actionState === "error" && (
+                  <>
+                    <Text style={styles.actionError}>
+                      {message.actionError ?? "No se pudo registrar. Inténtalo de nuevo."}
+                    </Text>
+                    <View style={styles.actionButtons}>
+                      <Pressable
+                        onPress={() => confirmProposedAction(message, index)}
+                        style={({ pressed }) => [styles.actionPrimary, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.actionPrimaryText}>Reintentar</Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => updateMessageActionState(index, "dismissed")}
+                        style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.actionSecondaryText}>No</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                )}
+              </View>
+            ) : null}
           </View>
         ))}
       </ScrollView>
 
-      {error && <Text style={styles.error}>{error}</Text>}
+      {isTrialExpired ? (
+        <View style={styles.trialCard}>
+          <Text style={styles.trialTitle}>{expiredCopy.title}</Text>
+          <Text style={styles.trialBody}>{expiredCopy.body}</Text>
+          <Pressable onPress={() => setError(expiredCopy.placeholder)} style={styles.proButton}>
+            <Text style={styles.proButtonText}>{expiredCopy.action}</Text>
+          </Pressable>
+        </View>
+      ) : (
+        error && <Text style={styles.error}>{error}</Text>
+      )}
+
+      {!isTrialExpired && trialMessagesRemaining !== null && (
+        <Text style={styles.trialRemaining}>{trialRemainingLine(trialMessagesRemaining)}</Text>
+      )}
 
       <View style={styles.composer}>
         <TextInput
@@ -301,7 +484,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 14,
   },
-  messageRow: {
+  messageGroup: {
     maxWidth: "82%",
   },
   bubble: {
@@ -328,11 +511,109 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
+  actionCard: {
+    backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.border,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 10,
+    marginTop: 8,
+    padding: 12,
+  },
+  actionText: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "800",
+    lineHeight: 18,
+  },
+  actionButtons: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  actionPrimary: {
+    backgroundColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  actionPrimaryText: {
+    color: COLORS.bg,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  actionSecondary: {
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  actionSecondaryText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "900",
+  },
+  actionStatusRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  actionStatus: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
+  },
+  actionError: {
+    color: COLORS.danger,
+    fontSize: 12,
+    fontWeight: "800",
+    lineHeight: 17,
+  },
   error: {
     color: COLORS.danger,
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 10,
+  },
+  trialRemaining: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    marginBottom: 8,
+  },
+  trialCard: {
+    backgroundColor: COLORS.panel,
+    borderColor: COLORS.brass,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 10,
+    marginBottom: 10,
+    padding: 14,
+  },
+  trialTitle: {
+    color: COLORS.brass,
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  trialBody: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  proButton: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.brass,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  proButtonText: {
+    color: COLORS.bg,
+    fontSize: 13,
+    fontWeight: "900",
   },
   composer: {
     alignItems: "flex-end",
