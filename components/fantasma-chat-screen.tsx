@@ -37,8 +37,8 @@ function trialExpiredCopy(locale: "es" | "en") {
   }
 
   return {
-    title: "Terminó la prueba de El Fantasma",
-    body: "Tuviste 24 horas para probar la conversación. Hazte Pro para mantener abierta esta voz interior.",
+    title: "TU PRUEBA DE EL FANTASMA TERMINÓ",
+    body: "Tu prueba de 24 horas terminó. Hazte Pro para seguir la conversación.",
     action: "Hazte Pro",
     placeholder: "El pago nativo llega con SAM-71.",
   };
@@ -71,8 +71,7 @@ export function FantasmaChatScreen({
   const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
-  const locale = currentLocale();
-  const expiredCopy = trialExpiredCopy(locale);
+  const expiredCopy = trialExpiredCopy("es");
 
   const scrollToLatest = () => {
     requestAnimationFrame(() => {
@@ -203,7 +202,7 @@ export function FantasmaChatScreen({
       {isTrialExpired ? (
         <View style={styles.trialCard}>
           <Text style={styles.trialTitle}>{expiredCopy.title}</Text>
-          <Text style={styles.trialBody}>{error ?? expiredCopy.body}</Text>
+          <Text style={styles.trialBody}>{expiredCopy.body}</Text>
           <Pressable onPress={() => setError(expiredCopy.placeholder)} style={styles.proButton}>
             <Text style={styles.proButtonText}>{expiredCopy.action}</Text>
           </Pressable>
