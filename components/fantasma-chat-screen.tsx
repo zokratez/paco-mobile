@@ -30,7 +30,7 @@ function trialExpiredCopy(locale: "es" | "en") {
   if (locale === "en") {
     return {
       title: "El Fantasma trial ended",
-      body: "You had 24 hours to try the conversation. Go Pro to keep this inner voice open.",
+      body: "Your trial messages ended. Go Pro to keep this inner voice open.",
       action: "Go Pro",
       placeholder: "Native Pro checkout arrives with SAM-71.",
     };
@@ -38,10 +38,15 @@ function trialExpiredCopy(locale: "es" | "en") {
 
   return {
     title: "TU PRUEBA DE EL FANTASMA TERMINÓ",
-    body: "Tu prueba de 24 horas terminó. Hazte Pro para seguir la conversación.",
+    body: "Tus mensajes de prueba terminaron. Hazte Pro para seguir la conversación.",
     action: "Hazte Pro",
     placeholder: "El pago nativo llega con SAM-71.",
   };
+}
+
+function trialRemainingLine(remaining: number) {
+  if (remaining === 1) return "Te queda 1 mensaje de prueba.";
+  return `Te quedan ${remaining} mensajes de prueba.`;
 }
 
 export function FantasmaChatScreen({
@@ -60,6 +65,7 @@ export function FantasmaChatScreen({
   const [isContextExpanded, setIsContextExpanded] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isTrialExpired, setIsTrialExpired] = useState(false);
+  const [trialMessagesRemaining, setTrialMessagesRemaining] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [messages, setMessages] = useState<FantasmaMessage[]>([
     {
@@ -119,11 +125,13 @@ export function FantasmaChatScreen({
         observation,
         context,
       });
+      setTrialMessagesRemaining(reply.trialMessagesRemaining);
       pendingReplyIndexRef.current = nextMessages.length;
-      setMessages([...nextMessages, reply]);
+      setMessages([...nextMessages, reply.message]);
     } catch (err) {
       if (err instanceof FantasmaProviderError && err.code === "trial_expired") {
         setIsTrialExpired(true);
+        setTrialMessagesRemaining(0);
       }
       setError(err instanceof Error ? err.message : "El Fantasma no respondió.");
     } finally {
@@ -209,6 +217,10 @@ export function FantasmaChatScreen({
         </View>
       ) : (
         error && <Text style={styles.error}>{error}</Text>
+      )}
+
+      {!isTrialExpired && trialMessagesRemaining !== null && (
+        <Text style={styles.trialRemaining}>{trialRemainingLine(trialMessagesRemaining)}</Text>
       )}
 
       <View style={styles.composer}>
@@ -373,6 +385,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 10,
+  },
+  trialRemaining: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "800",
+    marginBottom: 8,
   },
   trialCard: {
     backgroundColor: COLORS.panel,

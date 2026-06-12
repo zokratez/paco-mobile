@@ -12,8 +12,13 @@ export type FantasmaProviderInput = {
   context: UserContextData;
 };
 
+export type FantasmaProviderReply = {
+  message: FantasmaMessage;
+  trialMessagesRemaining: number | null;
+};
+
 export type FantasmaProvider = {
-  send: (input: FantasmaProviderInput) => Promise<FantasmaMessage>;
+  send: (input: FantasmaProviderInput) => Promise<FantasmaProviderReply>;
 };
 
 const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
@@ -36,6 +41,12 @@ export class FantasmaProviderError extends Error {
   }
 }
 
+function parseTrialRemaining(value: unknown) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return Math.max(0, Math.floor(number));
+}
+
 function currentLocale(): "es" | "en" {
   const locale = Intl.DateTimeFormat().resolvedOptions().locale;
   return locale.toLowerCase().startsWith("en") ? "en" : "es";
@@ -50,8 +61,11 @@ export const stubFantasmaProvider: FantasmaProvider = {
         : "Todavía no veo suficiente comida registrada hoy para hablar de proteína con confianza.";
 
     return {
-      role: "assistant",
-      content: `${observation}\n\n${proteinLine} Esta es una respuesta stub: en v1.2 aquí entrará el proveedor real. Mantengo el registro de bibliotecario: la literatura orienta, tú verificas cambios con tu médico.`,
+      message: {
+        role: "assistant",
+        content: `${observation}\n\n${proteinLine} Esta es una respuesta stub: en v1.2 aquí entrará el proveedor real. Mantengo el registro de bibliotecario: la literatura orienta, tú verificas cambios con tu médico.`,
+      },
+      trialMessagesRemaining: null,
     };
   },
 };
@@ -59,8 +73,8 @@ export const stubFantasmaProvider: FantasmaProvider = {
 function fantasmaErrorMessage(code: unknown, locale: "es" | "en") {
   if (code === "trial_expired") {
     return locale === "en"
-      ? "Your 24-hour El Fantasma trial ended. Go Pro to keep the conversation open."
-      : "Tu prueba de 24 horas de El Fantasma terminó. Hazte Pro para seguir conversando.";
+      ? "Your El Fantasma trial messages ended. Go Pro to keep the conversation open."
+      : "Tus mensajes de prueba de El Fantasma terminaron. Hazte Pro para seguir conversando.";
   }
   if (code === "quota_exhausted") {
     return locale === "en"
@@ -120,7 +134,11 @@ export const viaFantasmaProvider: FantasmaProvider = {
     const payload = (await response.json().catch(() => ({}))) as {
       message?: FantasmaMessage;
       error?: string;
+      trial_messages_remaining?: number | null;
     };
+    const trialMessagesRemaining =
+      parseTrialRemaining(payload.trial_messages_remaining) ??
+      parseTrialRemaining(response.headers.get("X-Fantasma-Trial-Remaining"));
 
     if (!response.ok) {
       const code = fantasmaErrorCode(payload.error);
@@ -134,7 +152,10 @@ export const viaFantasmaProvider: FantasmaProvider = {
       throw new FantasmaProviderError("generic", fantasmaErrorMessage("generic", locale));
     }
 
-    return payload.message;
+    return {
+      message: payload.message,
+      trialMessagesRemaining,
+    };
   },
 };
 
