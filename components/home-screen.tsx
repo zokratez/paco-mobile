@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -102,6 +103,7 @@ export function HomeScreen() {
           setScreen("fantasma");
         }}
         onSignOut={signOut}
+        userId={user?.id ?? null}
         userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
@@ -153,6 +155,7 @@ function TodayContent({
   isLoading,
   onOpenFantasma,
   onSignOut,
+  userId,
   userLabel,
 }: {
   alertsEnabled: boolean;
@@ -161,8 +164,11 @@ function TodayContent({
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
   onSignOut: () => void;
+  userId: string | null;
   userLabel: string;
 }) {
+  const celebration = useCelebration(data, userId);
+
   return (
     <ScrollView contentContainerStyle={styles.todayContent}>
       <Text style={styles.kicker}>PACO</Text>
@@ -193,6 +199,7 @@ function TodayContent({
               onPress={(observation) => onOpenFantasma(observation, data)}
             />
           )}
+          {celebration && <CelebrationCard celebration={celebration} />}
           <View style={styles.grid}>
             <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
             <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
@@ -256,6 +263,145 @@ function fantasmaObservationFor(data: UserContextData) {
   }
 
   return body;
+}
+
+type Celebration = {
+  body: string;
+  key: string;
+  title: string;
+};
+
+const CELEBRATION_SEEN_PREFIX = "paco.celebrations.seen";
+
+function localDayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function celebrationStorageKey(userId: string) {
+  return `${CELEBRATION_SEEN_PREFIX}.${userId}`;
+}
+
+function parseSeenCelebrations(value: string | null) {
+  if (!value) return new Set<string>();
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return new Set<string>();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function buildCelebrations(data: UserContextData): Celebration[] {
+  const today = localDayKey();
+  const celebrations: Celebration[] = [];
+
+  if (data.streaks.loggingDays7 >= 7) {
+    celebrations.push({
+      key: "logging-streak-7",
+      title: "Semana completa.",
+      body: "Siete días con registros. El mapa ya tiene pulso.",
+    });
+  }
+
+  if (
+    data.targets.proteinG !== null &&
+    data.targets.proteinG > 0 &&
+    data.proteinG >= data.targets.proteinG
+  ) {
+    celebrations.push({
+      key: `protein-target-${today}`,
+      title: "Proteína cubierta.",
+      body: "Meta de proteína alcanzada hoy. Eso sí cambia el mapa.",
+    });
+  }
+
+  if (data.waterMl >= 2000) {
+    celebrations.push({
+      key: `hydration-${today}`,
+      title: "Agua cumplida.",
+      body: `${Math.round(data.waterMl)} ml registrados. Pequeño rito, buen dato.`,
+    });
+  }
+
+  if (data.streaks.loggingDays7 >= 3) {
+    celebrations.push({
+      key: "logging-streak-3",
+      title: "Tres días con señales.",
+      body: "Ya no es intención suelta; empieza a ser rastro.",
+    });
+  }
+
+  if (data.latestWeightKg !== null) {
+    celebrations.push({
+      key: "weight-baseline",
+      title: "Peso en el mapa.",
+      body: `Línea de base: ${data.latestWeightKg.toFixed(1)} kg. Sin drama, con dato.`,
+    });
+  }
+
+  if (data.streaks.foodDays7 > 0 || data.caloriesIn > 0) {
+    celebrations.push({
+      key: "first-food-log",
+      title: "Primer plato en el mapa.",
+      body: "Ya hay una comida que PACO puede comparar.",
+    });
+  }
+
+  return celebrations;
+}
+
+function useCelebration(data: UserContextData | undefined, userId: string | null) {
+  const [celebration, setCelebration] = useState<Celebration | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+
+    async function chooseCelebration() {
+      if (!data || !userId) {
+        setCelebration(null);
+        return;
+      }
+
+      const candidates = buildCelebrations(data);
+      if (candidates.length === 0) {
+        setCelebration(null);
+        return;
+      }
+
+      const storageKey = celebrationStorageKey(userId);
+      const seen = parseSeenCelebrations(await AsyncStorage.getItem(storageKey));
+      const next = candidates.find((item) => !seen.has(item.key)) ?? null;
+
+      if (!alive) return;
+      setCelebration(next);
+
+      if (next) {
+        seen.add(next.key);
+        await AsyncStorage.setItem(storageKey, JSON.stringify(Array.from(seen).slice(-80)));
+      }
+    }
+
+    void chooseCelebration().catch(() => {
+      if (alive) setCelebration(null);
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [data, userId]);
+
+  return celebration;
+}
+
+function CelebrationCard({ celebration }: { celebration: Celebration }) {
+  return (
+    <View style={styles.celebrationCard}>
+      <Text style={styles.celebrationLabel}>CONQUISTA</Text>
+      <Text style={styles.celebrationTitle}>{celebration.title}</Text>
+      <Text style={styles.celebrationBody}>{celebration.body}</Text>
+    </View>
+  );
 }
 
 function FantasmaObserver({
@@ -512,6 +658,35 @@ const styles = StyleSheet.create({
   pressedCard: {
     opacity: 0.9,
     transform: [{ scale: 0.995 }],
+  },
+  celebrationCard: {
+    backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.brass,
+    borderRadius: 22,
+    borderWidth: 1,
+    marginBottom: 14,
+    padding: 16,
+  },
+  celebrationLabel: {
+    color: COLORS.brass,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 2,
+    textTransform: "uppercase",
+  },
+  celebrationTitle: {
+    color: COLORS.text,
+    fontSize: 18,
+    fontWeight: "900",
+    lineHeight: 23,
+    marginTop: 8,
+  },
+  celebrationBody: {
+    color: COLORS.textMuted,
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 20,
+    marginTop: 6,
   },
   grid: {
     flexDirection: "row",
