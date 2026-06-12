@@ -1,9 +1,26 @@
 import type { UserContextData } from "../contexts/user-context";
+import type { MealType } from "./logging";
 import { getSupabase } from "./supabase";
+
+export type FantasmaProposedAction =
+  | { type: "water"; amountMl: number; note: string | null }
+  | {
+      type: "food";
+      description: string;
+      mealType: MealType;
+      calories: number | null;
+      proteinG: number | null;
+      carbsG: number | null;
+      fatG: number | null;
+    }
+  | { type: "weight"; weightKg: number };
 
 export type FantasmaMessage = {
   role: "user" | "assistant";
   content: string;
+  proposedAction?: FantasmaProposedAction | null;
+  actionState?: "pending" | "logging" | "logged" | "dismissed" | "error";
+  actionError?: string | null;
 };
 
 export type FantasmaProviderInput = {
@@ -45,6 +62,69 @@ function parseTrialRemaining(value: unknown) {
   const number = Number(value);
   if (!Number.isFinite(number)) return null;
   return Math.max(0, Math.floor(number));
+}
+
+function parseNumber(value: unknown) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function parseMealType(value: unknown): MealType {
+  if (
+    value === "breakfast" ||
+    value === "lunch" ||
+    value === "dinner" ||
+    value === "snack" ||
+    value === "meal"
+  ) {
+    return value;
+  }
+  return "meal";
+}
+
+function parseOptionalMacro(value: unknown) {
+  const number = parseNumber(value);
+  return number === null || number < 0 ? null : number;
+}
+
+function parseProposedAction(value: unknown): FantasmaProposedAction | null {
+  if (!value || typeof value !== "object") return null;
+  const action = value as Record<string, unknown>;
+
+  if (action.type === "water") {
+    const amountMl = parseNumber(action.amount_ml);
+    if (amountMl === null || amountMl <= 0) return null;
+    return {
+      type: "water",
+      amountMl,
+      note: typeof action.note === "string" && action.note.trim() ? action.note : null,
+    };
+  }
+
+  if (action.type === "food") {
+    const description = typeof action.description === "string" ? action.description.trim() : "";
+    if (!description) return null;
+    return {
+      type: "food",
+      description,
+      mealType: parseMealType(action.meal_type),
+      calories: parseOptionalMacro(action.calories),
+      proteinG: parseOptionalMacro(action.protein_g),
+      carbsG: parseOptionalMacro(action.carbs_g),
+      fatG: parseOptionalMacro(action.fat_g),
+    };
+  }
+
+  if (action.type === "weight") {
+    const weightKg = parseNumber(action.weight_kg);
+    if (weightKg === null || weightKg <= 0) return null;
+    return {
+      type: "weight",
+      weightKg,
+    };
+  }
+
+  return null;
 }
 
 function currentLocale(): "es" | "en" {
@@ -135,6 +215,7 @@ export const viaFantasmaProvider: FantasmaProvider = {
       message?: FantasmaMessage;
       error?: string;
       trial_messages_remaining?: number | null;
+      proposed_action?: unknown;
     };
     const trialMessagesRemaining =
       parseTrialRemaining(payload.trial_messages_remaining) ??
@@ -153,7 +234,10 @@ export const viaFantasmaProvider: FantasmaProvider = {
     }
 
     return {
-      message: payload.message,
+      message: {
+        ...payload.message,
+        proposedAction: parseProposedAction(payload.proposed_action),
+      },
       trialMessagesRemaining,
     };
   },
