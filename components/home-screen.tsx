@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +28,8 @@ import {
   WaterLogScreen,
   WeightLogScreen,
 } from "./logging-screens";
+
+let celebrationShownThisSession = false;
 
 type ScreenKey =
   | "today"
@@ -167,67 +170,72 @@ function TodayContent({
   userId: string | null;
   userLabel: string;
 }) {
-  const celebration = useCelebration(data, userId);
+  const celebrationMoment = useCelebrationMoment(data, userId);
 
   return (
-    <ScrollView contentContainerStyle={styles.todayContent}>
-      <Text style={styles.kicker}>PACO</Text>
-      <Text style={styles.title}>Today</Text>
-      <Text style={styles.subtitle}>
-        Native Step 2 starts with shared web data: logs written here appear in
-        pacopeptide.com too.
-      </Text>
+    <View style={styles.todayFrame}>
+      <ScrollView contentContainerStyle={styles.todayContent}>
+        <Text style={styles.kicker}>PACO</Text>
+        <Text style={styles.title}>Today</Text>
+        <Text style={styles.subtitle}>
+          Native Step 2 starts with shared web data: logs written here appear in
+          pacopeptide.com too.
+        </Text>
 
-      {isLoading && (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color={COLORS.brass} />
-          <Text style={styles.loadingText}>Loading your signals...</Text>
-        </View>
-      )}
-
-      {error && (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{error.message}</Text>
-        </View>
-      )}
-
-      {data && (
-        <>
-          {alertsEnabled && (
-            <FantasmaObserver
-              data={data}
-              onPress={(observation) => onOpenFantasma(observation, data)}
-            />
-          )}
-          {celebration && <CelebrationCard celebration={celebration} />}
-          <View style={styles.grid}>
-            <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-            <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-            <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
-            <Metric
-              label="Weight"
-              value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
-            />
-            <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
-            <Metric
-              label="Sleep avg"
-              value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
-            />
+        {isLoading && (
+          <View style={styles.loadingCard}>
+            <ActivityIndicator color={COLORS.brass} />
+            <Text style={styles.loadingText}>Loading your signals...</Text>
           </View>
-          <HealthKitSignals caloriesIn={data.caloriesIn} />
-          <MacroTargets data={data} />
-        </>
-      )}
+        )}
 
-      <View style={styles.statusCard}>
-        <Text style={styles.statusLabel}>Signed in</Text>
-        <Text style={styles.statusValue}>{userLabel}</Text>
-      </View>
+        {error && (
+          <View style={styles.errorCard}>
+            <Text style={styles.errorText}>{error.message}</Text>
+          </View>
+        )}
 
-      <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-        <Text style={styles.secondaryText}>Sign out</Text>
-      </Pressable>
-    </ScrollView>
+        {data && (
+          <>
+            {alertsEnabled && (
+              <FantasmaObserver
+                data={data}
+                onPress={(observation) => onOpenFantasma(observation, data)}
+              />
+            )}
+            <View style={styles.grid}>
+              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
+              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
+              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
+              <Metric
+                label="Weight"
+                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
+              />
+              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
+              <Metric
+                label="Sleep avg"
+                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
+              />
+            </View>
+            <HealthKitSignals caloriesIn={data.caloriesIn} />
+            <MacroTargets data={data} />
+          </>
+        )}
+
+        <View style={styles.statusCard}>
+          <Text style={styles.statusLabel}>Signed in</Text>
+          <Text style={styles.statusValue}>{userLabel}</Text>
+        </View>
+
+        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
+          <Text style={styles.secondaryText}>Sign out</Text>
+        </Pressable>
+      </ScrollView>
+      <CelebrationMoment
+        celebration={celebrationMoment.celebration}
+        onDismiss={celebrationMoment.dismiss}
+      />
+    </View>
   );
 }
 
@@ -351,14 +359,15 @@ function buildCelebrations(data: UserContextData): Celebration[] {
   return celebrations;
 }
 
-function useCelebration(data: UserContextData | undefined, userId: string | null) {
+function useCelebrationMoment(data: UserContextData | undefined, userId: string | null) {
   const [celebration, setCelebration] = useState<Celebration | null>(null);
+  const dismiss = useCallback(() => setCelebration(null), []);
 
   useEffect(() => {
     let alive = true;
 
     async function chooseCelebration() {
-      if (!data || !userId) {
+      if (!data || !userId || celebrationShownThisSession) {
         setCelebration(null);
         return;
       }
@@ -377,6 +386,7 @@ function useCelebration(data: UserContextData | undefined, userId: string | null
       setCelebration(next);
 
       if (next) {
+        celebrationShownThisSession = true;
         seen.add(next.key);
         await AsyncStorage.setItem(storageKey, JSON.stringify(Array.from(seen).slice(-80)));
       }
@@ -391,16 +401,78 @@ function useCelebration(data: UserContextData | undefined, userId: string | null
     };
   }, [data, userId]);
 
-  return celebration;
+  return {
+    celebration,
+    dismiss,
+  };
 }
 
-function CelebrationCard({ celebration }: { celebration: Celebration }) {
+function CelebrationMoment({
+  celebration,
+  onDismiss,
+}: {
+  celebration: Celebration | null;
+  onDismiss: () => void;
+}) {
+  const opacity = useMemo(() => new Animated.Value(0), []);
+  const translateY = useMemo(() => new Animated.Value(-10), []);
+
+  useEffect(() => {
+    if (!celebration) return;
+
+    Animated.parallel([
+      Animated.timing(opacity, {
+        duration: 220,
+        toValue: 1,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        duration: 220,
+        toValue: 0,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    const timer = setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(opacity, {
+          duration: 260,
+          toValue: 0,
+          useNativeDriver: true,
+        }),
+        Animated.timing(translateY, {
+          duration: 260,
+          toValue: -8,
+          useNativeDriver: true,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) onDismiss();
+      });
+    }, 5000);
+
+    return () => clearTimeout(timer);
+  }, [celebration, onDismiss, opacity, translateY]);
+
+  if (!celebration) return null;
+
   return (
-    <View style={styles.celebrationCard}>
-      <Text style={styles.celebrationLabel}>CONQUISTA</Text>
-      <Text style={styles.celebrationTitle}>{celebration.title}</Text>
-      <Text style={styles.celebrationBody}>{celebration.body}</Text>
-    </View>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        styles.celebrationMoment,
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
+      <Pressable onPress={onDismiss} style={styles.celebrationToast}>
+        <Text style={styles.celebrationLabel}>CONQUISTA</Text>
+        <Text style={styles.celebrationLine} numberOfLines={2}>
+          {celebration.title} {celebration.body}
+        </Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -578,6 +650,9 @@ const styles = StyleSheet.create({
   todayContent: {
     paddingBottom: 120,
   },
+  todayFrame: {
+    flex: 1,
+  },
   kicker: {
     color: COLORS.brass,
     fontSize: 12,
@@ -659,13 +734,24 @@ const styles = StyleSheet.create({
     opacity: 0.9,
     transform: [{ scale: 0.995 }],
   },
-  celebrationCard: {
+  celebrationMoment: {
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 8,
+    zIndex: 10,
+  },
+  celebrationToast: {
     backgroundColor: COLORS.panelStrong,
     borderColor: COLORS.brass,
-    borderRadius: 22,
+    borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 14,
-    padding: 16,
+    shadowColor: COLORS.bg,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   celebrationLabel: {
     color: COLORS.brass,
@@ -674,19 +760,12 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     textTransform: "uppercase",
   },
-  celebrationTitle: {
+  celebrationLine: {
     color: COLORS.text,
-    fontSize: 18,
-    fontWeight: "900",
-    lineHeight: 23,
-    marginTop: 8,
-  },
-  celebrationBody: {
-    color: COLORS.textMuted,
     fontSize: 14,
-    fontWeight: "700",
-    lineHeight: 20,
-    marginTop: 6,
+    fontWeight: "900",
+    lineHeight: 19,
+    marginTop: 4,
   },
   grid: {
     flexDirection: "row",
