@@ -5,6 +5,7 @@ import type {
   FoodVisionProvider,
   FoodVisionResult,
 } from "./types";
+import { PACO_API_BASE_URL } from "../api-config";
 import { getSupabase } from "../supabase";
 
 const FOOD_SCAN_JSON_SCHEMA = {
@@ -198,7 +199,7 @@ export function createConfiguredFoodVisionProvider() {
   }
 
   return new PacoFoodVisionProvider({
-    baseUrl: process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, ""),
+    baseUrl: PACO_API_BASE_URL,
     locale: "es",
   });
 }
@@ -209,7 +210,7 @@ export class PacoFoodVisionProvider implements FoodVisionProvider {
   private readonly locale: "es" | "en";
 
   constructor(options: PacoFoodVisionOptions = {}) {
-    this.baseUrl = options.baseUrl ?? "https://www.pacopeptide.com";
+    this.baseUrl = options.baseUrl ?? PACO_API_BASE_URL;
     this.locale = options.locale ?? "es";
   }
 

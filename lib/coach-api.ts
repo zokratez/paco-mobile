@@ -1,3 +1,4 @@
+import { PACO_API_BASE_URL } from "./api-config";
 import { getSupabase } from "./supabase";
 
 export type CoachRole = "user" | "assistant";
@@ -11,8 +12,6 @@ type CoachEvent =
   | { type: "text"; content: string }
   | { type: "error"; key: string }
   | { type: "done" };
-
-const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
 
 function parseSsePayload(raw: string): CoachEvent[] {
   const events: CoachEvent[] = [];
@@ -45,10 +44,7 @@ export async function sendCoachMessage({
   } = await getSupabase().auth.getSession();
   if (!session?.access_token) throw new Error("Not signed in");
 
-  const baseUrl =
-    process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, "") ??
-    DEFAULT_WEB_BASE_URL;
-  const response = await fetch(`${baseUrl}/api/coach`, {
+  const response = await fetch(`${PACO_API_BASE_URL}/api/coach`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${session.access_token}`,

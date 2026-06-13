@@ -1,9 +1,8 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 
+import { PACO_API_BASE_URL } from "./api-config";
 import { getSupabase } from "./supabase";
-
-const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
 
 type FantasmaTtsErrorCode = "trial_expired" | "unauthorized" | "generic";
 
@@ -86,10 +85,7 @@ export async function speakFantasmaReply(text: string, onFinished?: () => void) 
     throw new FantasmaTtsError("unauthorized", ttsErrorMessage("unauthorized", locale));
   }
 
-  const baseUrl =
-    process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, "") ??
-    DEFAULT_WEB_BASE_URL;
-  const ttsUrl = `${baseUrl}/api/fantasma/tts`;
+  const ttsUrl = `${PACO_API_BASE_URL}/api/fantasma/tts`;
 
   console.log("[fantasma-tts] POST", ttsUrl, "session", Boolean(session.access_token));
   const response = await fetch(ttsUrl, {
