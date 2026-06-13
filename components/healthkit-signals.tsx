@@ -8,8 +8,17 @@ import {
 } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { RADIUS } from "../constants/theme";
 import { readHealthKitSignals, requestHealthKitSignals } from "../lib/healthkit";
+
+const TODAY = {
+  accent: "#d2622e",
+  border: "#e8cdb8",
+  card: "#fff8ef",
+  cardStrong: "#f4dfcc",
+  muted: "#7a6253",
+  text: "#3a2418",
+} as const;
 
 export function HealthKitSignals({ caloriesIn }: { caloriesIn: number }) {
   const [message, setMessage] = useState<string | null>(null);
@@ -44,27 +53,27 @@ export function HealthKitSignals({ caloriesIn }: { caloriesIn: number }) {
         <View>
           <Text style={styles.label}>HealthKit</Text>
           <Text style={styles.note}>
-            Requests only the data shown here: steps, active energy, and weight.
+            Solo pide lo que muestra: pasos, energía activa y peso.
           </Text>
         </View>
       </View>
 
       {healthQuery.isLoading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator color={COLORS.brass} />
-          <Text style={styles.note}>Checking HealthKit...</Text>
+          <ActivityIndicator color={TODAY.accent} />
+          <Text style={styles.note}>Leyendo HealthKit...</Text>
         </View>
       ) : (
         <View style={styles.grid}>
-          <Signal label="Steps" value={formatNumber(healthQuery.data?.steps)} />
+          <Signal label="Pasos" value={formatNumber(healthQuery.data?.steps)} />
           <Signal
-            label="Active energy"
+            label="Energía activa"
             value={
               activeEnergy === null ? "—" : `${Math.round(activeEnergy)} kcal`
             }
           />
           <Signal
-            label="HK weight"
+            label="Peso HK"
             value={
               healthQuery.data?.weightKg === null ||
               healthQuery.data?.weightKg === undefined
@@ -73,7 +82,7 @@ export function HealthKitSignals({ caloriesIn }: { caloriesIn: number }) {
             }
           />
           <Signal
-            label="In vs active out"
+            label="In vs out"
             value={balance === null ? "—" : `${balance >= 0 ? "+" : ""}${balance} kcal`}
           />
         </View>
@@ -91,9 +100,9 @@ export function HealthKitSignals({ caloriesIn }: { caloriesIn: number }) {
         ]}
       >
         {isRequesting ? (
-          <ActivityIndicator color={COLORS.bg} />
+          <ActivityIndicator color="#fff8ef" />
         ) : (
-          <Text style={styles.buttonText}>Enable / refresh HealthKit</Text>
+          <Text style={styles.buttonText}>Activar / actualizar HealthKit</Text>
         )}
       </Pressable>
     </View>
@@ -116,9 +125,9 @@ function Signal({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
@@ -128,16 +137,16 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   label: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 12,
     fontWeight: "800",
-    letterSpacing: 2,
+    letterSpacing: 1.4,
     textTransform: "uppercase",
   },
   note: {
-    color: COLORS.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
+    color: TODAY.muted,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: 8,
   },
   loadingRow: {
@@ -153,42 +162,42 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   signal: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
+    backgroundColor: TODAY.cardStrong,
+    borderColor: TODAY.border,
     borderRadius: 18,
     borderWidth: 1,
     padding: 12,
     width: "48%",
   },
   signalLabel: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 1.2,
     textTransform: "uppercase",
   },
   signalValue: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 19,
     fontWeight: "900",
     marginTop: 10,
   },
   message: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 14,
   },
   button: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
+    backgroundColor: TODAY.accent,
     borderRadius: RADIUS.pill,
     justifyContent: "center",
     marginTop: 16,
     minHeight: 48,
   },
   buttonText: {
-    color: COLORS.bg,
+    color: "#fff8ef",
     fontSize: 14,
     fontWeight: "900",
   },

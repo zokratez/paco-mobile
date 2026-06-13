@@ -72,7 +72,8 @@
           "background": false
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "expo-font"
     ]
   }
 }

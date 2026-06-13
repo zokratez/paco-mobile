@@ -1,5 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
 import {
   ActivityIndicator,
   Animated,
@@ -57,10 +59,24 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "settings", label: "Ajustes" },
 ];
 
+const TODAY = {
+  accent: "#d2622e",
+  bg: "#fbf3e7",
+  border: "#e8cdb8",
+  card: "#fff8ef",
+  cardStrong: "#f4dfcc",
+  muted: "#7a6253",
+  text: "#3a2418",
+  textSoft: "#5b4131",
+} as const;
+
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { signOut, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
+  const [fontsLoaded] = useFonts({
+    Pacifico: require("../assets/fonts/Pacifico-Regular.ttf"),
+  });
   const [fantasmaSession, setFantasmaSession] = useState<{
     observation: string;
     context: UserContextData;
@@ -106,6 +122,7 @@ export function HomeScreen() {
           setFantasmaSession({ observation, context });
           setScreen("fantasma");
         }}
+        onOpenScanner={() => setScreen("scanner")}
         onSignOut={signOut}
         userId={user?.id ?? null}
         userLabel={user?.email ?? user?.id ?? "Signed in"}
@@ -123,31 +140,55 @@ export function HomeScreen() {
     userContext.error,
     userContext.isLoading,
   ]);
+  const isTodayShell = screen === "today";
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
-      <View style={styles.topNav}>
+    <View
+      style={[
+        styles.wrap,
+        isTodayShell && styles.wrapToday,
+        { paddingTop: insets.top + (isTodayShell ? 14 : 18) },
+      ]}
+    >
+      <StatusBar style={isTodayShell ? "dark" : "light"} />
+      <View style={[styles.topNav, isTodayShell && styles.topNavToday]}>
         <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
-          <Text style={styles.homeButtonText}>PACO</Text>
+          <Text
+            style={[
+              styles.homeButtonText,
+              isTodayShell && styles.homeButtonTextToday,
+              isTodayShell && fontsLoaded && styles.homeButtonPacifico,
+            ]}
+          >
+            {isTodayShell ? "paco" : "PACO"}
+          </Text>
         </Pressable>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-          {logTabs.map((tab) => {
-            const active = screen === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setScreen(tab.key)}
-                style={[styles.tab, active && styles.tabActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        {isTodayShell ? (
+          <Pressable onPress={() => setScreen("settings")} style={styles.todaySettingsButton}>
+            <Text style={styles.todaySettingsText}>Ajustes</Text>
+          </Pressable>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+            {logTabs.map((tab) => {
+              const active = screen === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => setScreen(tab.key)}
+                  style={[styles.tab, active && styles.tabActive]}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
       </View>
-      <View style={styles.content}>{content}</View>
+      <View style={[styles.content, isTodayShell && styles.contentToday]}>
+        {content}
+      </View>
     </View>
   );
 }
@@ -158,6 +199,7 @@ function TodayContent({
   error,
   isLoading,
   onOpenFantasma,
+  onOpenScanner,
   onSignOut,
   userId,
   userLabel,
@@ -167,26 +209,25 @@ function TodayContent({
   error: Error | null;
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
+  onOpenScanner: () => void;
   onSignOut: () => void;
   userId: string | null;
   userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
+  const observation = data ? fantasmaObservationFor(data) : null;
 
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.kicker}>PACO</Text>
-        <Text style={styles.title}>Today</Text>
-        <Text style={styles.subtitle}>
-          Native Step 2 starts with shared web data: logs written here appear in
-          pacopeptide.com too.
+        <Text style={styles.todayLine}>
+          Hoy no perseguimos perfección. Solo dejamos el mapa un poco más claro.
         </Text>
 
         {isLoading && (
           <View style={styles.loadingCard}>
-            <ActivityIndicator color={COLORS.brass} />
-            <Text style={styles.loadingText}>Loading your signals...</Text>
+            <ActivityIndicator color={TODAY.accent} />
+            <Text style={styles.loadingText}>Cargando tus señales...</Text>
           </View>
         )}
 
@@ -198,53 +239,70 @@ function TodayContent({
 
         {data && (
           <>
-            {alertsEnabled && (
-              <FantasmaObserver
-                data={data}
-                onPress={(observation) => onOpenFantasma(observation, data)}
-              />
-            )}
             <View style={styles.grid}>
-              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
+              <Metric label="Calorías" value={`${Math.round(data.caloriesIn)}`} unit="kcal" />
+              <Metric label="Proteína" value={`${Math.round(data.proteinG)}`} unit="g" />
+              <Metric label="Agua" value={`${Math.round(data.waterMl)}`} unit="ml" />
               <Metric
-                label="Weight"
-                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
+                label="Peso"
+                value={data.latestWeightKg === null ? "—" : data.latestWeightKg.toFixed(1)}
+                unit={data.latestWeightKg === null ? "" : "kg"}
               />
-              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
               <Metric
-                label="Sleep avg"
-                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
+                label="Sueño"
+                value={data.sleepAvgHours === null ? "—" : data.sleepAvgHours.toFixed(1)}
+                unit={data.sleepAvgHours === null ? "" : "h"}
               />
+              <Metric label="Dosis" value={`${data.doseCountToday}`} unit="hoy" />
             </View>
+            <Pressable
+              onPress={onOpenScanner}
+              style={({ pressed }) => [styles.scannerHero, pressed && styles.scannerHeroPressed]}
+            >
+              <Text style={styles.scannerHeroLabel}>Scanner</Text>
+              <Text style={styles.scannerHeroText}>Escanear comida</Text>
+            </Pressable>
             <HealthKitSignals caloriesIn={data.caloriesIn} />
             <MacroTargets data={data} />
           </>
         )}
 
         <View style={styles.statusCard}>
-          <Text style={styles.statusLabel}>Signed in</Text>
+          <Text style={styles.statusLabel}>Sesión</Text>
           <Text style={styles.statusValue}>{userLabel}</Text>
         </View>
 
         <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-          <Text style={styles.secondaryText}>Sign out</Text>
+          <Text style={styles.secondaryText}>Cerrar sesión</Text>
         </Pressable>
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
         onDismiss={celebrationMoment.dismiss}
       />
+      {alertsEnabled && data && observation && (
+        <Pressable
+          onPress={() => onOpenFantasma(observation, data)}
+          style={({ pressed }) => [styles.floatingPill, pressed && styles.floatingPillPressed]}
+        >
+          <Text style={styles.floatingPillLabel}>El Fantasma</Text>
+          <Text style={styles.floatingPillText} numberOfLines={1}>
+            {observation}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, unit, value }: { label: string; unit?: string; value: string }) {
   return (
     <View style={styles.metric}>
       <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
+      <View style={styles.metricValueRow}>
+        <Text style={styles.metricValue}>{value}</Text>
+        {unit ? <Text style={styles.metricUnit}>{unit}</Text> : null}
+      </View>
     </View>
   );
 }
@@ -665,6 +723,10 @@ function TargetRow({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+  wrapToday: {
+    backgroundColor: TODAY.bg,
   },
   topNav: {
     borderBottomColor: COLORS.border,
@@ -672,6 +734,14 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingBottom: 14,
     paddingHorizontal: 18,
+  },
+  topNavToday: {
+    alignItems: "center",
+    borderBottomWidth: 0,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingBottom: 6,
+    paddingHorizontal: 22,
   },
   homeButton: {
     alignSelf: "flex-start",
@@ -681,6 +751,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 5,
+  },
+  homeButtonTextToday: {
+    color: TODAY.accent,
+    fontSize: 26,
+    letterSpacing: 0,
+    lineHeight: 34,
+    textTransform: "lowercase",
+  },
+  homeButtonPacifico: {
+    fontFamily: "Pacifico",
+    fontWeight: "400",
+  },
+  todaySettingsButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  todaySettingsText: {
+    color: TODAY.muted,
+    fontSize: 15,
+    fontWeight: "700",
   },
   tabRow: {
     gap: 8,
@@ -709,11 +800,24 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 18,
   },
+  contentToday: {
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 0,
+  },
   todayContent: {
-    paddingBottom: 120,
+    paddingBottom: 140,
   },
   todayFrame: {
     flex: 1,
+  },
+  todayLine: {
+    color: TODAY.text,
+    fontFamily: "Iowan Old Style",
+    fontSize: 24,
+    lineHeight: 32,
+    marginBottom: 22,
+    maxWidth: 330,
   },
   kicker: {
     color: COLORS.brass,
@@ -738,9 +842,9 @@ const styles = StyleSheet.create({
   },
   loadingCard: {
     alignItems: "center",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: 22,
     borderWidth: 1,
     flexDirection: "row",
     gap: 12,
@@ -748,13 +852,13 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   loadingText: {
-    color: COLORS.textMuted,
-    fontSize: 14,
+    color: TODAY.muted,
+    fontSize: 15,
   },
   errorCard: {
-    backgroundColor: COLORS.panel,
+    backgroundColor: TODAY.card,
     borderColor: COLORS.danger,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 16,
@@ -800,30 +904,30 @@ const styles = StyleSheet.create({
     left: 0,
     position: "absolute",
     right: 0,
-    top: 8,
+    top: 4,
     zIndex: 10,
   },
   celebrationToast: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.brass,
-    borderRadius: 18,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.accent,
+    borderRadius: 20,
     borderWidth: 1,
-    shadowColor: COLORS.bg,
+    shadowColor: TODAY.text,
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.12,
     shadowRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   celebrationLabel: {
-    color: COLORS.brass,
+    color: TODAY.accent,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   celebrationLine: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 14,
     fontWeight: "900",
     lineHeight: 19,
@@ -832,55 +936,94 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 18,
+    gap: 10,
+    marginBottom: 14,
   },
   metric: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 22,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: 20,
     borderWidth: 1,
-    minHeight: 104,
-    padding: 15,
+    minHeight: 92,
+    padding: 14,
     width: "48%",
   },
   metricLabel: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
+    color: TODAY.muted,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.2,
     textTransform: "uppercase",
   },
+  metricValueRow: {
+    alignItems: "flex-end",
+    flexDirection: "row",
+    gap: 5,
+    marginTop: 12,
+  },
   metricValue: {
-    color: COLORS.text,
-    fontSize: 22,
+    color: TODAY.text,
+    fontSize: 26,
     fontWeight: "800",
-    marginTop: 14,
+    letterSpacing: -0.5,
+  },
+  metricUnit: {
+    color: TODAY.muted,
+    fontSize: 13,
+    fontWeight: "700",
+    paddingBottom: 3,
+  },
+  scannerHero: {
+    alignItems: "center",
+    backgroundColor: TODAY.accent,
+    borderRadius: 28,
+    justifyContent: "center",
+    marginBottom: 16,
+    minHeight: 76,
+    paddingHorizontal: 18,
+  },
+  scannerHeroPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.992 }],
+  },
+  scannerHeroLabel: {
+    color: "rgba(255, 250, 245, 0.78)",
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.8,
+    textTransform: "uppercase",
+  },
+  scannerHeroText: {
+    color: "#fff8ef",
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: -0.3,
+    marginTop: 4,
   },
   statusCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsNote: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
   },
   emptyTarget: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 15,
     lineHeight: 21,
     marginTop: 14,
@@ -898,28 +1041,28 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   targetLabel: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 14,
     fontWeight: "800",
   },
   targetValue: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 13,
     fontWeight: "700",
   },
   progressTrack: {
-    backgroundColor: COLORS.panelStrong,
+    backgroundColor: TODAY.cardStrong,
     borderRadius: RADIUS.pill,
     height: 7,
     overflow: "hidden",
   },
   progressFill: {
-    backgroundColor: COLORS.brass,
+    backgroundColor: TODAY.accent,
     borderRadius: RADIUS.pill,
     height: 7,
   },
   targetMeta: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1.2,
@@ -927,14 +1070,14 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   statusLabel: {
-    color: COLORS.textMuted,
+    color: TODAY.muted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   statusValue: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 16,
     fontWeight: "700",
     marginTop: 8,
@@ -956,15 +1099,50 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: "center",
-    borderColor: COLORS.border,
+    borderColor: TODAY.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 8,
     paddingVertical: 16,
   },
   secondaryText: {
-    color: COLORS.text,
+    color: TODAY.text,
     fontSize: 15,
     fontWeight: "800",
+  },
+  floatingPill: {
+    alignSelf: "center",
+    backgroundColor: TODAY.card,
+    borderColor: TODAY.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    bottom: 24,
+    left: 22,
+    minHeight: 58,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    position: "absolute",
+    right: 22,
+    shadowColor: TODAY.text,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+  },
+  floatingPillPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
+  floatingPillLabel: {
+    color: TODAY.accent,
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  floatingPillText: {
+    color: TODAY.textSoft,
+    fontSize: 14,
+    fontWeight: "700",
+    marginTop: 3,
   },
 });
