@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,6 +29,8 @@ import {
   WaterLogScreen,
   WeightLogScreen,
 } from "./logging-screens";
+
+let celebrationShownThisSession = false;
 
 type ScreenKey =
   | "today"
@@ -102,6 +107,7 @@ export function HomeScreen() {
           setScreen("fantasma");
         }}
         onSignOut={signOut}
+        userId={user?.id ?? null}
         userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
@@ -153,6 +159,7 @@ function TodayContent({
   isLoading,
   onOpenFantasma,
   onSignOut,
+  userId,
   userLabel,
 }: {
   alertsEnabled: boolean;
@@ -161,66 +168,75 @@ function TodayContent({
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
   onSignOut: () => void;
+  userId: string | null;
   userLabel: string;
 }) {
+  const celebrationMoment = useCelebrationMoment(data, userId);
+
   return (
-    <ScrollView contentContainerStyle={styles.todayContent}>
-      <Text style={styles.kicker}>PACO</Text>
-      <Text style={styles.title}>Today</Text>
-      <Text style={styles.subtitle}>
-        Native Step 2 starts with shared web data: logs written here appear in
-        pacopeptide.com too.
-      </Text>
+    <View style={styles.todayFrame}>
+      <ScrollView contentContainerStyle={styles.todayContent}>
+        <Text style={styles.kicker}>PACO</Text>
+        <Text style={styles.title}>Today</Text>
+        <Text style={styles.subtitle}>
+          Native Step 2 starts with shared web data: logs written here appear in
+          pacopeptide.com too.
+        </Text>
 
-      {isLoading && (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color={COLORS.brass} />
-          <Text style={styles.loadingText}>Loading your signals...</Text>
-        </View>
-      )}
-
-      {error && (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{error.message}</Text>
-        </View>
-      )}
-
-      {data && (
-        <>
-          {alertsEnabled && (
-            <FantasmaObserver
-              data={data}
-              onPress={(observation) => onOpenFantasma(observation, data)}
-            />
-          )}
-          <View style={styles.grid}>
-            <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-            <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-            <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
-            <Metric
-              label="Weight"
-              value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
-            />
-            <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
-            <Metric
-              label="Sleep avg"
-              value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
-            />
+        {isLoading && (
+          <View style={styles.loadingCard}>
+            <ActivityIndicator color={COLORS.brass} />
+            <Text style={styles.loadingText}>Loading your signals...</Text>
           </View>
-          <HealthKitSignals caloriesIn={data.caloriesIn} />
-          <MacroTargets data={data} />
-        </>
-      )}
+        )}
 
-      <View style={styles.statusCard}>
-        <Text style={styles.statusLabel}>Signed in</Text>
-        <Text style={styles.statusValue}>{userLabel}</Text>
-      </View>
+        {error && (
+          <View style={styles.errorCard}>
+            <Text style={styles.errorText}>{error.message}</Text>
+          </View>
+        )}
 
-      <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-        <Text style={styles.secondaryText}>Sign out</Text>
-      </Pressable>
-    </ScrollView>
+        {data && (
+          <>
+            {alertsEnabled && (
+              <FantasmaObserver
+                data={data}
+                onPress={(observation) => onOpenFantasma(observation, data)}
+              />
+            )}
+            <View style={styles.grid}>
+              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
+              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
+              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
+              <Metric
+                label="Weight"
+                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
+              />
+              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
+              <Metric
+                label="Sleep avg"
+                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
+              />
+            </View>
+            <HealthKitSignals caloriesIn={data.caloriesIn} />
+            <MacroTargets data={data} />
+          </>
+        )}
+
+        <View style={styles.statusCard}>
+          <Text style={styles.statusLabel}>Signed in</Text>
+          <Text style={styles.statusValue}>{userLabel}</Text>
+        </View>
+
+        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
+          <Text style={styles.secondaryText}>Sign out</Text>
+        </Pressable>
+      </ScrollView>
+      <CelebrationMoment
+        celebration={celebrationMoment.celebration}
+        onDismiss={celebrationMoment.dismiss}
+      />
+    </View>
   );
 }
 
@@ -256,6 +272,270 @@ function fantasmaObservationFor(data: UserContextData) {
   }
 
   return body;
+}
+
+type Celebration = {
+  body: string;
+  key: string;
+  title: string;
+};
+
+const CELEBRATION_SEEN_PREFIX = "paco.celebrations.seen";
+
+function localDayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function celebrationStorageKey(userId: string) {
+  return `${CELEBRATION_SEEN_PREFIX}.${userId}`;
+}
+
+function parseSeenCelebrations(value: string | null) {
+  if (!value) return new Set<string>();
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return new Set<string>();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function buildCelebrations(data: UserContextData): Celebration[] {
+  const today = localDayKey();
+  const celebrations: Celebration[] = [];
+
+  if (data.streaks.loggingDays7 >= 7) {
+    celebrations.push({
+      key: "logging-streak-7",
+      title: "Semana completa.",
+      body: "Siete días con registros. El mapa ya tiene pulso.",
+    });
+  }
+
+  if (
+    data.targets.proteinG !== null &&
+    data.targets.proteinG > 0 &&
+    data.proteinG >= data.targets.proteinG
+  ) {
+    celebrations.push({
+      key: `protein-target-${today}`,
+      title: "Proteína cubierta.",
+      body: "Meta de proteína alcanzada hoy. Eso sí cambia el mapa.",
+    });
+  }
+
+  if (data.waterMl >= 2000) {
+    celebrations.push({
+      key: `hydration-${today}`,
+      title: "Agua cumplida.",
+      body: `${Math.round(data.waterMl)} ml registrados. Pequeño rito, buen dato.`,
+    });
+  }
+
+  if (data.streaks.loggingDays7 >= 3) {
+    celebrations.push({
+      key: "logging-streak-3",
+      title: "Tres días con señales.",
+      body: "Ya no es intención suelta; empieza a ser rastro.",
+    });
+  }
+
+  if (data.latestWeightKg !== null) {
+    celebrations.push({
+      key: "weight-baseline",
+      title: "Peso en el mapa.",
+      body: `Línea de base: ${data.latestWeightKg.toFixed(1)} kg. Sin drama, con dato.`,
+    });
+  }
+
+  if (data.streaks.foodDays7 > 0 || data.caloriesIn > 0) {
+    celebrations.push({
+      key: "first-food-log",
+      title: "Primer plato en el mapa.",
+      body: "Ya hay una comida que PACO puede comparar.",
+    });
+  }
+
+  return celebrations;
+}
+
+function useCelebrationMoment(data: UserContextData | undefined, userId: string | null) {
+  const [celebration, setCelebration] = useState<Celebration | null>(null);
+  const dismiss = useCallback(() => setCelebration(null), []);
+
+  useEffect(() => {
+    let alive = true;
+
+    async function chooseCelebration() {
+      if (!data || !userId || celebrationShownThisSession) {
+        setCelebration(null);
+        return;
+      }
+
+      const candidates = buildCelebrations(data);
+      if (candidates.length === 0) {
+        setCelebration(null);
+        return;
+      }
+
+      const storageKey = celebrationStorageKey(userId);
+      const seen = parseSeenCelebrations(await AsyncStorage.getItem(storageKey));
+      const next = candidates.find((item) => !seen.has(item.key)) ?? null;
+
+      if (!alive) return;
+      setCelebration(next);
+
+      if (next) {
+        celebrationShownThisSession = true;
+        seen.add(next.key);
+        await AsyncStorage.setItem(storageKey, JSON.stringify(Array.from(seen).slice(-80)));
+      }
+    }
+
+    void chooseCelebration().catch(() => {
+      if (alive) setCelebration(null);
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [data, userId]);
+
+  return {
+    celebration,
+    dismiss,
+  };
+}
+
+function CelebrationMoment({
+  celebration,
+  onDismiss,
+}: {
+  celebration: Celebration | null;
+  onDismiss: () => void;
+}) {
+  const opacity = useMemo(() => new Animated.Value(0), []);
+  const translateY = useMemo(() => new Animated.Value(-10), []);
+  const pan = useMemo(() => new Animated.ValueXY({ x: 0, y: 0 }), []);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearDismissTimer = useCallback(() => {
+    if (dismissTimer.current) {
+      clearTimeout(dismissTimer.current);
+      dismissTimer.current = null;
+    }
+  }, []);
+
+  const fadeOut = useCallback(() => {
+    clearDismissTimer();
+    Animated.parallel([
+      Animated.timing(opacity, {
+        duration: 260,
+        toValue: 0,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        duration: 260,
+        toValue: -8,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) onDismiss();
+    });
+  }, [clearDismissTimer, onDismiss, opacity, translateY]);
+
+  const scheduleDismiss = useCallback(
+    (delayMs: number) => {
+      clearDismissTimer();
+      dismissTimer.current = setTimeout(fadeOut, delayMs);
+    },
+    [clearDismissTimer, fadeOut],
+  );
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dx) > 14 || Math.abs(gesture.dy) > 14,
+        onPanResponderGrant: clearDismissTimer,
+        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+          useNativeDriver: false,
+        }),
+        onPanResponderRelease: (_, gesture) => {
+          const shouldDismiss =
+            Math.abs(gesture.dx) > 60 || Math.abs(gesture.dy) > 44;
+          if (shouldDismiss) {
+            fadeOut();
+            return;
+          }
+          Animated.spring(pan, {
+            speed: 18,
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start(() => scheduleDismiss(2500));
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(pan, {
+            speed: 18,
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start(() => scheduleDismiss(2500));
+        },
+      }),
+    [clearDismissTimer, fadeOut, pan, scheduleDismiss],
+  );
+
+  useEffect(() => {
+    if (!celebration) return;
+    opacity.setValue(0);
+    translateY.setValue(-10);
+    pan.setValue({ x: 0, y: 0 });
+
+    Animated.parallel([
+      Animated.timing(opacity, {
+        duration: 220,
+        toValue: 1,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        duration: 220,
+        toValue: 0,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    scheduleDismiss(7500);
+
+    return clearDismissTimer;
+  }, [celebration, clearDismissTimer, opacity, pan, scheduleDismiss, translateY]);
+
+  if (!celebration) return null;
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        styles.celebrationMoment,
+        {
+          opacity,
+          transform: [{ translateX: pan.x }, { translateY: Animated.add(translateY, pan.y) }],
+        },
+      ]}
+      {...panResponder.panHandlers}
+    >
+      <Pressable
+        onPress={fadeOut}
+        onPressIn={clearDismissTimer}
+        onPressOut={() => scheduleDismiss(2500)}
+        style={styles.celebrationToast}
+      >
+        <Text style={styles.celebrationLabel}>CONQUISTA</Text>
+        <Text style={styles.celebrationLine} numberOfLines={2}>
+          {celebration.title} {celebration.body}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
 }
 
 function FantasmaObserver({
@@ -432,6 +712,9 @@ const styles = StyleSheet.create({
   todayContent: {
     paddingBottom: 120,
   },
+  todayFrame: {
+    flex: 1,
+  },
   kicker: {
     color: COLORS.brass,
     fontSize: 12,
@@ -512,6 +795,39 @@ const styles = StyleSheet.create({
   pressedCard: {
     opacity: 0.9,
     transform: [{ scale: 0.995 }],
+  },
+  celebrationMoment: {
+    left: 0,
+    position: "absolute",
+    right: 0,
+    top: 8,
+    zIndex: 10,
+  },
+  celebrationToast: {
+    backgroundColor: COLORS.panelStrong,
+    borderColor: COLORS.brass,
+    borderRadius: 18,
+    borderWidth: 1,
+    shadowColor: COLORS.bg,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  celebrationLabel: {
+    color: COLORS.brass,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 2,
+    textTransform: "uppercase",
+  },
+  celebrationLine: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "900",
+    lineHeight: 19,
+    marginTop: 4,
   },
   grid: {
     flexDirection: "row",

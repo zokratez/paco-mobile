@@ -15,3 +15,4 @@ Treat this as a pre-merge self-check before marking any screen or feature piece 
 - Chat scroll behavior is intentional: sending scrolls to bottom; receiving a long reply scrolls so the top of the new reply is visible for top-down reading.
 - Pro-gated chat states must render a localized expired-trial/paywall state; do not collapse entitlement errors into a generic network failure.
 - AI-proposed log actions must show pending, loading, success, dismissed, and error states; no health log is written without an explicit user tap.
+- Ephemeral content such as celebrations, confirmations, and toasts never becomes permanent chrome. Today’s viewport belongs to the user’s data; commentary appears, lands, and dismisses. Show max one transient moment per session.
