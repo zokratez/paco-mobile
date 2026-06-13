@@ -1,8 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -416,9 +417,79 @@ function CelebrationMoment({
 }) {
   const opacity = useMemo(() => new Animated.Value(0), []);
   const translateY = useMemo(() => new Animated.Value(-10), []);
+  const pan = useMemo(() => new Animated.ValueXY({ x: 0, y: 0 }), []);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearDismissTimer = useCallback(() => {
+    if (dismissTimer.current) {
+      clearTimeout(dismissTimer.current);
+      dismissTimer.current = null;
+    }
+  }, []);
+
+  const fadeOut = useCallback(() => {
+    clearDismissTimer();
+    Animated.parallel([
+      Animated.timing(opacity, {
+        duration: 260,
+        toValue: 0,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        duration: 260,
+        toValue: -8,
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) onDismiss();
+    });
+  }, [clearDismissTimer, onDismiss, opacity, translateY]);
+
+  const scheduleDismiss = useCallback(
+    (delayMs: number) => {
+      clearDismissTimer();
+      dismissTimer.current = setTimeout(fadeOut, delayMs);
+    },
+    [clearDismissTimer, fadeOut],
+  );
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dx) > 14 || Math.abs(gesture.dy) > 14,
+        onPanResponderGrant: clearDismissTimer,
+        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+          useNativeDriver: false,
+        }),
+        onPanResponderRelease: (_, gesture) => {
+          const shouldDismiss =
+            Math.abs(gesture.dx) > 60 || Math.abs(gesture.dy) > 44;
+          if (shouldDismiss) {
+            fadeOut();
+            return;
+          }
+          Animated.spring(pan, {
+            speed: 18,
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start(() => scheduleDismiss(2500));
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(pan, {
+            speed: 18,
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start(() => scheduleDismiss(2500));
+        },
+      }),
+    [clearDismissTimer, fadeOut, pan, scheduleDismiss],
+  );
 
   useEffect(() => {
     if (!celebration) return;
+    opacity.setValue(0);
+    translateY.setValue(-10);
+    pan.setValue({ x: 0, y: 0 });
 
     Animated.parallel([
       Animated.timing(opacity, {
@@ -433,25 +504,10 @@ function CelebrationMoment({
       }),
     ]).start();
 
-    const timer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(opacity, {
-          duration: 260,
-          toValue: 0,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          duration: 260,
-          toValue: -8,
-          useNativeDriver: true,
-        }),
-      ]).start(({ finished }) => {
-        if (finished) onDismiss();
-      });
-    }, 5000);
+    scheduleDismiss(7500);
 
-    return () => clearTimeout(timer);
-  }, [celebration, onDismiss, opacity, translateY]);
+    return clearDismissTimer;
+  }, [celebration, clearDismissTimer, opacity, pan, scheduleDismiss, translateY]);
 
   if (!celebration) return null;
 
@@ -462,11 +518,17 @@ function CelebrationMoment({
         styles.celebrationMoment,
         {
           opacity,
-          transform: [{ translateY }],
+          transform: [{ translateX: pan.x }, { translateY: Animated.add(translateY, pan.y) }],
         },
       ]}
+      {...panResponder.panHandlers}
     >
-      <Pressable onPress={onDismiss} style={styles.celebrationToast}>
+      <Pressable
+        onPress={fadeOut}
+        onPressIn={clearDismissTimer}
+        onPressOut={() => scheduleDismiss(2500)}
+        style={styles.celebrationToast}
+      >
         <Text style={styles.celebrationLabel}>CONQUISTA</Text>
         <Text style={styles.celebrationLine} numberOfLines={2}>
           {celebration.title} {celebration.body}
