@@ -22,6 +22,7 @@ import { useSharedUserContext, type UserContextData } from "../contexts/user-con
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
+import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -71,7 +72,7 @@ const TODAY = {
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { signOut, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
   const [fontsLoaded] = useFonts({
     Pacifico: require("../assets/fonts/Pacifico-Regular.ttf"),
@@ -98,7 +99,10 @@ export function HomeScreen() {
       return (
         <SettingsScreen
           alertsEnabled={fantasmaSettings.alertsEnabled}
+          data={userContext.data}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
+          onSignOut={signOut}
+          userLabel={user?.email ?? user?.id ?? "Signed in"}
         />
       );
     }
@@ -130,6 +134,8 @@ export function HomeScreen() {
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
     screen,
+    signOut,
+    user?.email,
     user?.id,
     userContext.data,
     userContext.error,
@@ -217,9 +223,7 @@ function TodayContent({
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.todayLine}>
-          Hoy no perseguimos perfección. Solo dejamos el mapa un poco más claro.
-        </Text>
+        <Text style={styles.todayTitle}>Today</Text>
 
         {isLoading && (
           <View style={styles.loadingCard}>
@@ -236,11 +240,12 @@ function TodayContent({
 
         {data && (
           <>
-            <View style={styles.grid}>
-              <Metric label="Calorías" value={`${Math.round(data.caloriesIn)}`} unit="kcal" />
-              <Metric label="Proteína" value={`${Math.round(data.proteinG)}`} unit="g" />
-              <Metric label="Agua" value={`${Math.round(data.waterMl)}`} unit="ml" />
+            <View style={styles.observationCard}>
+              <Text style={styles.todayLine}>
+                {observation}
+              </Text>
             </View>
+            <TodaySummaryStrip data={data} />
           </>
         )}
       </ScrollView>
@@ -271,14 +276,23 @@ function TodayContent({
   );
 }
 
-function Metric({ label, unit, value }: { label: string; unit?: string; value: string }) {
+function TodaySummaryStrip({ data }: { data: UserContextData }) {
   return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <View style={styles.metricValueRow}>
-        <Text style={styles.metricValue}>{value}</Text>
-        {unit ? <Text style={styles.metricUnit}>{unit}</Text> : null}
-      </View>
+    <View style={styles.summaryStrip}>
+      <SummaryItem label="Calorías" value={`${Math.round(data.caloriesIn)} kcal`} />
+      <Text style={styles.summaryDot}>·</Text>
+      <SummaryItem label="Proteína" value={`${Math.round(data.proteinG)} g`} />
+      <Text style={styles.summaryDot}>·</Text>
+      <SummaryItem label="Agua" value={`${Math.round(data.waterMl)} ml`} />
+    </View>
+  );
+}
+
+function SummaryItem({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.summaryItem}>
+      <Text style={styles.summaryValue}>{value}</Text>
+      <Text style={styles.summaryLabel}>{label}</Text>
     </View>
   );
 }
@@ -595,13 +609,19 @@ function FantasmaObserver({
 
 function SettingsScreen({
   alertsEnabled,
+  data,
   onToggleAlerts,
+  onSignOut,
+  userLabel,
 }: {
   alertsEnabled: boolean;
+  data?: UserContextData;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
+  onSignOut: () => void;
+  userLabel: string;
 }) {
   return (
-    <ScrollView contentContainerStyle={styles.todayContent}>
+    <ScrollView contentContainerStyle={styles.settingsContent}>
       <Text style={styles.kicker}>PACO</Text>
       <Text style={styles.title}>Ajustes</Text>
       <Text style={styles.subtitle}>
@@ -626,6 +646,22 @@ function SettingsScreen({
           />
         </View>
       </View>
+
+      {data && (
+        <>
+          <HealthKitSignals caloriesIn={data.caloriesIn} />
+          <MacroTargets data={data} />
+        </>
+      )}
+
+      <View style={styles.statusCard}>
+        <Text style={styles.statusLabel}>Sesión</Text>
+        <Text style={styles.statusValue}>{userLabel}</Text>
+      </View>
+
+      <Pressable onPress={onSignOut} style={styles.secondaryButton}>
+        <Text style={styles.secondaryText}>Cerrar sesión</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -793,15 +829,66 @@ const styles = StyleSheet.create({
   todayFrame: {
     flex: 1,
   },
+  todayTitle: {
+    alignSelf: "center",
+    color: TODAY.muted,
+    fontSize: 17,
+    fontWeight: "900",
+    letterSpacing: 0.2,
+    marginBottom: 20,
+  },
+  observationCard: {
+    alignSelf: "stretch",
+    backgroundColor: "rgba(255, 248, 239, 0.5)",
+    borderColor: TODAY.border,
+    borderRadius: 34,
+    borderWidth: 1,
+    marginBottom: 34,
+    paddingHorizontal: 24,
+    paddingVertical: 26,
+  },
   todayLine: {
     alignSelf: "center",
     textAlign: "center",
     color: TODAY.text,
     fontFamily: "Iowan Old Style",
-    fontSize: 27,
-    lineHeight: 36,
-    marginBottom: 48,
+    fontSize: 25,
+    lineHeight: 34,
     maxWidth: 360,
+  },
+  summaryStrip: {
+    alignItems: "center",
+    alignSelf: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+    maxWidth: "100%",
+  },
+  summaryDot: {
+    color: TODAY.border,
+    fontSize: 20,
+    fontWeight: "900",
+    paddingHorizontal: 9,
+  },
+  summaryItem: {
+    alignItems: "center",
+    minWidth: 78,
+  },
+  summaryValue: {
+    color: TODAY.text,
+    fontSize: 16,
+    fontWeight: "900",
+    letterSpacing: -0.3,
+  },
+  summaryLabel: {
+    color: TODAY.muted,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1,
+    marginTop: 4,
+    textTransform: "uppercase",
+  },
+  settingsContent: {
+    paddingBottom: 120,
   },
   kicker: {
     color: COLORS.brass,
@@ -916,49 +1003,6 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     lineHeight: 19,
     marginTop: 4,
-  },
-  grid: {
-    alignSelf: "stretch",
-    borderColor: TODAY.border,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 0,
-    justifyContent: "space-between",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  metric: {
-    alignItems: "center",
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: 4,
-  },
-  metricLabel: {
-    color: TODAY.muted,
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.2,
-    textTransform: "uppercase",
-  },
-  metricValueRow: {
-    alignItems: "flex-end",
-    flexDirection: "row",
-    gap: 3,
-    justifyContent: "center",
-    marginTop: 5,
-  },
-  metricValue: {
-    color: TODAY.text,
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  metricUnit: {
-    color: TODAY.muted,
-    fontSize: 11,
-    fontWeight: "700",
-    paddingBottom: 1,
   },
   bottomActionDock: {
     bottom: 22,
