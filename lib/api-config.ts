@@ -1,4 +1,4 @@
-const DEFAULT_PACO_API_BASE_URL = "https://api.pacohealth.co";
+const DEFAULT_PACO_API_BASE_URL = "https://www.pacopeptide.com";
 
 function cleanBaseUrl(value: string | undefined) {
   return value?.trim().replace(/\/$/, "") || null;
