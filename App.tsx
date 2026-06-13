@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -46,7 +45,6 @@ export default function App() {
         <SafeAreaProvider>
           <View style={styles.root}>
             <AppContent />
-            <StatusBar style="light" />
           </View>
         </SafeAreaProvider>
       </AuthProvider>

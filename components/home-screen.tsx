@@ -22,7 +22,6 @@ import { useSharedUserContext, type UserContextData } from "../contexts/user-con
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
-import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -72,7 +71,7 @@ const TODAY = {
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { signOut, user } = useAuth();
+  const { user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
   const [fontsLoaded] = useFonts({
     Pacifico: require("../assets/fonts/Pacifico-Regular.ttf"),
@@ -123,9 +122,7 @@ export function HomeScreen() {
           setScreen("fantasma");
         }}
         onOpenScanner={() => setScreen("scanner")}
-        onSignOut={signOut}
         userId={user?.id ?? null}
-        userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
   }, [
@@ -133,8 +130,6 @@ export function HomeScreen() {
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
     screen,
-    signOut,
-    user?.email,
     user?.id,
     userContext.data,
     userContext.error,
@@ -163,28 +158,34 @@ export function HomeScreen() {
             {isTodayShell ? "paco" : "PACO"}
           </Text>
         </Pressable>
-        {isTodayShell ? (
-          <Pressable onPress={() => setScreen("settings")} style={styles.todaySettingsButton}>
-            <Text style={styles.todaySettingsText}>Ajustes</Text>
-          </Pressable>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-            {logTabs.map((tab) => {
-              const active = screen === tab.key;
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => setScreen(tab.key)}
-                  style={[styles.tab, active && styles.tabActive]}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+          {logTabs.map((tab) => {
+            const active = screen === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setScreen(tab.key)}
+                style={[
+                  styles.tab,
+                  isTodayShell && styles.tabToday,
+                  active && styles.tabActive,
+                  isTodayShell && active && styles.tabActiveToday,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tabText,
+                    isTodayShell && styles.tabTextToday,
+                    active && styles.tabTextActive,
+                    isTodayShell && active && styles.tabTextActiveToday,
+                  ]}
                 >
-                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
       <View style={[styles.content, isTodayShell && styles.contentToday]}>
         {content}
@@ -200,9 +201,7 @@ function TodayContent({
   isLoading,
   onOpenFantasma,
   onOpenScanner,
-  onSignOut,
   userId,
-  userLabel,
 }: {
   alertsEnabled: boolean;
   data?: UserContextData;
@@ -210,9 +209,7 @@ function TodayContent({
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
   onOpenScanner: () => void;
-  onSignOut: () => void;
   userId: string | null;
-  userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
   const observation = data ? fantasmaObservationFor(data) : null;
@@ -243,54 +240,33 @@ function TodayContent({
               <Metric label="Calorías" value={`${Math.round(data.caloriesIn)}`} unit="kcal" />
               <Metric label="Proteína" value={`${Math.round(data.proteinG)}`} unit="g" />
               <Metric label="Agua" value={`${Math.round(data.waterMl)}`} unit="ml" />
-              <Metric
-                label="Peso"
-                value={data.latestWeightKg === null ? "—" : data.latestWeightKg.toFixed(1)}
-                unit={data.latestWeightKg === null ? "" : "kg"}
-              />
-              <Metric
-                label="Sueño"
-                value={data.sleepAvgHours === null ? "—" : data.sleepAvgHours.toFixed(1)}
-                unit={data.sleepAvgHours === null ? "" : "h"}
-              />
-              <Metric label="Dosis" value={`${data.doseCountToday}`} unit="hoy" />
             </View>
-            <Pressable
-              onPress={onOpenScanner}
-              style={({ pressed }) => [styles.scannerHero, pressed && styles.scannerHeroPressed]}
-            >
-              <Text style={styles.scannerHeroLabel}>Scanner</Text>
-              <Text style={styles.scannerHeroText}>Escanear comida</Text>
-            </Pressable>
-            <HealthKitSignals caloriesIn={data.caloriesIn} />
-            <MacroTargets data={data} />
           </>
         )}
-
-        <View style={styles.statusCard}>
-          <Text style={styles.statusLabel}>Sesión</Text>
-          <Text style={styles.statusValue}>{userLabel}</Text>
-        </View>
-
-        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-          <Text style={styles.secondaryText}>Cerrar sesión</Text>
-        </Pressable>
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
         onDismiss={celebrationMoment.dismiss}
       />
-      {alertsEnabled && data && observation && (
+      <View style={styles.bottomActionDock}>
+        {alertsEnabled && data && observation && (
+          <Pressable
+            onPress={() => onOpenFantasma(observation, data)}
+            style={({ pressed }) => [styles.floatingPill, pressed && styles.floatingPillPressed]}
+          >
+            <Text style={styles.floatingPillLabel}>paco</Text>
+            <Text style={styles.floatingPillText} numberOfLines={1}>
+              {observation}
+            </Text>
+          </Pressable>
+        )}
         <Pressable
-          onPress={() => onOpenFantasma(observation, data)}
-          style={({ pressed }) => [styles.floatingPill, pressed && styles.floatingPillPressed]}
+          onPress={onOpenScanner}
+          style={({ pressed }) => [styles.scannerHero, pressed && styles.scannerHeroPressed]}
         >
-          <Text style={styles.floatingPillLabel}>El Fantasma</Text>
-          <Text style={styles.floatingPillText} numberOfLines={1}>
-            {observation}
-          </Text>
+          <Text style={styles.scannerHeroText}>Escanear comida</Text>
         </Pressable>
-      )}
+      </View>
     </View>
   );
 }
@@ -736,11 +712,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   topNavToday: {
-    alignItems: "center",
     borderBottomWidth: 0,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingBottom: 6,
+    gap: 14,
+    paddingBottom: 10,
     paddingHorizontal: 22,
   },
   homeButton: {
@@ -763,16 +737,6 @@ const styles = StyleSheet.create({
     fontFamily: "Pacifico",
     fontWeight: "400",
   },
-  todaySettingsButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  todaySettingsText: {
-    color: TODAY.muted,
-    fontSize: 15,
-    fontWeight: "700",
-  },
   tabRow: {
     gap: 8,
     paddingRight: 18,
@@ -784,17 +748,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
+  tabToday: {
+    borderColor: TODAY.border,
+    paddingHorizontal: 15,
+  },
   tabActive: {
     backgroundColor: COLORS.brass,
     borderColor: COLORS.brass,
+  },
+  tabActiveToday: {
+    backgroundColor: TODAY.text,
+    borderColor: TODAY.text,
   },
   tabText: {
     color: COLORS.text,
     fontSize: 13,
     fontWeight: "800",
   },
+  tabTextToday: {
+    color: TODAY.textSoft,
+  },
   tabTextActive: {
     color: COLORS.bg,
+  },
+  tabTextActiveToday: {
+    color: TODAY.bg,
   },
   content: {
     flex: 1,
@@ -806,18 +784,24 @@ const styles = StyleSheet.create({
     paddingBottom: 0,
   },
   todayContent: {
-    paddingBottom: 140,
+    flexGrow: 1,
+    justifyContent: "center",
+    minHeight: "100%",
+    paddingBottom: 190,
+    paddingTop: 22,
   },
   todayFrame: {
     flex: 1,
   },
   todayLine: {
+    alignSelf: "center",
+    textAlign: "center",
     color: TODAY.text,
     fontFamily: "Iowan Old Style",
-    fontSize: 24,
-    lineHeight: 32,
-    marginBottom: 22,
-    maxWidth: 330,
+    fontSize: 27,
+    lineHeight: 36,
+    marginBottom: 48,
+    maxWidth: 360,
   },
   kicker: {
     color: COLORS.brass,
@@ -934,23 +918,25 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   grid: {
+    alignSelf: "stretch",
+    borderColor: TODAY.border,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    marginBottom: 14,
+    gap: 0,
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   metric: {
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
-    borderRadius: 20,
-    borderWidth: 1,
-    minHeight: 92,
-    padding: 14,
-    width: "48%",
+    alignItems: "center",
+    flex: 1,
+    minHeight: 48,
+    paddingHorizontal: 4,
   },
   metricLabel: {
     color: TODAY.muted,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.2,
     textTransform: "uppercase",
@@ -958,28 +944,35 @@ const styles = StyleSheet.create({
   metricValueRow: {
     alignItems: "flex-end",
     flexDirection: "row",
-    gap: 5,
-    marginTop: 12,
+    gap: 3,
+    justifyContent: "center",
+    marginTop: 5,
   },
   metricValue: {
     color: TODAY.text,
-    fontSize: 26,
+    fontSize: 17,
     fontWeight: "800",
     letterSpacing: -0.5,
   },
   metricUnit: {
     color: TODAY.muted,
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "700",
-    paddingBottom: 3,
+    paddingBottom: 1,
+  },
+  bottomActionDock: {
+    bottom: 22,
+    gap: 10,
+    left: 22,
+    position: "absolute",
+    right: 22,
   },
   scannerHero: {
     alignItems: "center",
     backgroundColor: TODAY.accent,
-    borderRadius: 28,
+    borderRadius: RADIUS.pill,
     justifyContent: "center",
-    marginBottom: 16,
-    minHeight: 76,
+    minHeight: 64,
     paddingHorizontal: 18,
   },
   scannerHeroPressed: {
@@ -995,10 +988,9 @@ const styles = StyleSheet.create({
   },
   scannerHeroText: {
     color: "#fff8ef",
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: "900",
     letterSpacing: -0.3,
-    marginTop: 4,
   },
   statusCard: {
     backgroundColor: TODAY.card,
@@ -1116,13 +1108,9 @@ const styles = StyleSheet.create({
     borderColor: TODAY.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    bottom: 24,
-    left: 22,
-    minHeight: 58,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    position: "absolute",
-    right: 22,
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
     shadowColor: TODAY.text,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
@@ -1134,14 +1122,14 @@ const styles = StyleSheet.create({
   },
   floatingPillLabel: {
     color: TODAY.accent,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.5,
     textTransform: "uppercase",
   },
   floatingPillText: {
     color: TODAY.textSoft,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "700",
     marginTop: 3,
   },
