@@ -25,6 +25,7 @@ export const PACO_TODAY_THEMES = {
     quietLine: "rgba(255, 255, 255, 0.48)",
     observationFill: "rgba(255, 255, 255, 0.03)",
     pressOverlay: "rgba(255, 255, 255, 0.10)",
+    danger: "#e08a8a",
     activePill: "#111111",
   },
   light: {
@@ -41,6 +42,7 @@ export const PACO_TODAY_THEMES = {
     quietLine: "rgba(45, 32, 25, 0.48)",
     observationFill: "rgba(45, 32, 25, 0.035)",
     pressOverlay: "rgba(45, 32, 25, 0.07)",
+    danger: "#9b3f3f",
     activePill: "#f3e8da",
   },
 } as const;
