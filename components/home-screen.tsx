@@ -30,7 +30,7 @@ import {
 } from "../lib/paco-compliance";
 import { accountDeleteErrorMessage, deletePacoAccount } from "../lib/account-delete";
 import { AccountDeleteModal } from "./account-delete-modal";
-import { BlurredScrollHeader, GlassButton, Tile } from "./glass-primitives";
+import { GlassButton, Tile } from "./glass-primitives";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
@@ -252,10 +252,7 @@ export function HomeScreen() {
       ]}
     >
       <StatusBar style={isTodayShell && colorScheme === "light" ? "dark" : "light"} />
-      <BlurredScrollHeader
-        style={[styles.topNav, isTodayShell && styles.topNavToday]}
-        theme={todayTheme}
-      >
+      <View style={[styles.topNav, isTodayShell && styles.topNavToday]}>
         <View style={styles.brandGoalRow}>
           <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
             <Text
@@ -299,7 +296,7 @@ export function HomeScreen() {
             );
           })}
         </ScrollView>
-      </BlurredScrollHeader>
+      </View>
       <View style={[styles.content, isTodayShell && styles.contentToday]}>
         {content}
       </View>
@@ -361,12 +358,12 @@ function TodayContent({
         <Text style={[styles.todayTitle, themeStyles.todayTitle]}>Today</Text>
 
         {isLoading && (
-          <Tile style={[styles.loadingCard, themeStyles.loadingCard]} theme={theme}>
+          <View style={[styles.loadingCard, themeStyles.loadingCard]}>
             <ActivityIndicator color={theme.textPrimary} />
             <Text style={[styles.loadingText, themeStyles.loadingText]}>
               Cargando tus señales...
             </Text>
-          </Tile>
+          </View>
         )}
 
         {error && (
@@ -377,11 +374,11 @@ function TodayContent({
 
         {data && (
           <>
-            <Tile style={[styles.observationCard, themeStyles.observationCard]} theme={theme}>
+            <View style={[styles.observationCard, themeStyles.observationCard]}>
               <Text style={[styles.todayLine, themeStyles.todayLine]}>
                 {observation}
               </Text>
-            </Tile>
+            </View>
             <TodaySummaryStrip data={data} themeStyles={themeStyles} />
           </>
         )}
@@ -393,13 +390,13 @@ function TodayContent({
       />
       <View style={styles.bottomActionDock}>
         {alertsEnabled && data && observation && (
-          <GlassButton
+          <Pressable
             onPress={() => onOpenFantasma(observation, data)}
-            style={[
+            style={({ pressed }) => [
               styles.floatingPill,
               themeStyles.floatingPill,
+              pressed && styles.floatingPillPressed,
             ]}
-            theme={theme}
           >
             <Text style={[styles.floatingPillLabel, themeStyles.floatingPillLabel]}>
               paco
@@ -407,7 +404,7 @@ function TodayContent({
             <Text style={[styles.floatingPillText, themeStyles.floatingPillText]} numberOfLines={1}>
               {observation}
             </Text>
-          </GlassButton>
+          </Pressable>
         )}
         <GlassButton
           onPress={onOpenScanner}
@@ -1057,7 +1054,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
   },
   tabActive: {
-    backgroundColor: COLORS.brass,
     borderColor: COLORS.brass,
   },
   tabActiveToday: {
@@ -1422,11 +1418,9 @@ function createTodayStyles(theme: TodayTheme) {
       color: theme.textPrimary,
     },
     tabToday: {
-      backgroundColor: theme.pill,
       borderColor: theme.border,
     },
     tabActiveToday: {
-      backgroundColor: theme.activePill,
       borderColor: theme.borderStrong,
     },
     tabTextToday: {
@@ -1470,7 +1464,6 @@ function createTodayStyles(theme: TodayTheme) {
       color: theme.textPrimary,
     },
     scannerHero: {
-      backgroundColor: theme.pill,
       borderColor: theme.borderStrong,
     },
     scannerHeroText: {

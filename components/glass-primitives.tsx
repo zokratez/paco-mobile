@@ -26,18 +26,40 @@ function blurTintForTheme(theme: PacoTheme): BlurTint {
   return theme === PACO_TODAY_THEMES.light ? "light" : "dark";
 }
 
+function glassMaterialForTheme(theme: PacoTheme) {
+  const isLight = theme === PACO_TODAY_THEMES.light;
+  return {
+    backgroundColor: isLight ? "rgba(255, 255, 255, 0.52)" : "rgba(255, 255, 255, 0.075)",
+    borderColor: isLight ? "rgba(45, 32, 25, 0.24)" : "rgba(255, 255, 255, 0.34)",
+    highlightColor: isLight ? "rgba(255, 255, 255, 0.96)" : "rgba(255, 255, 255, 0.38)",
+    shadowColor: isLight ? "rgba(45, 32, 25, 0.32)" : "rgba(0, 0, 0, 0.92)",
+    tintColor: isLight ? "rgba(255, 255, 255, 0.54)" : "rgba(255, 255, 255, 0.075)",
+  };
+}
+
 export function GlassSurface({
   children,
   contentStyle,
-  intensity = 42,
+  intensity = 64,
   radius = RADIUS.card,
   style,
   theme,
 }: GlassSurfaceProps) {
+  const material = glassMaterialForTheme(theme);
+
   return (
     <BlurView
       intensity={intensity}
-      style={[styles.glassSurface, { borderColor: theme.border, borderRadius: radius }, style]}
+      style={[
+        styles.glassSurface,
+        {
+          backgroundColor: material.backgroundColor,
+          borderColor: material.borderColor,
+          borderRadius: radius,
+          shadowColor: material.shadowColor,
+        },
+        style,
+      ]}
       tint={blurTintForTheme(theme)}
     >
       <Animated.View
@@ -46,7 +68,7 @@ export function GlassSurface({
           StyleSheet.absoluteFill,
           styles.tintOverlay,
           {
-            backgroundColor: theme.observationFill,
+            backgroundColor: material.tintColor,
             borderRadius: radius,
           },
         ]}
@@ -57,8 +79,19 @@ export function GlassSurface({
           StyleSheet.absoluteFill,
           styles.hairline,
           {
-            borderColor: theme.borderStrong,
+            borderColor: material.borderColor,
             borderRadius: radius,
+          },
+        ]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.topHighlight,
+          {
+            backgroundColor: material.highlightColor,
+            borderTopLeftRadius: radius,
+            borderTopRightRadius: radius,
           },
         ]}
       />
@@ -78,7 +111,7 @@ export function Tile({
 }) {
   return (
     <GlassSurface
-      intensity={36}
+      intensity={62}
       radius={RADIUS.card}
       style={[styles.tile, style]}
       theme={theme}
@@ -99,7 +132,7 @@ export function BlurredScrollHeader({
 }) {
   return (
     <GlassSurface
-      intensity={52}
+      intensity={72}
       radius={30}
       style={[styles.header, style]}
       theme={theme}
@@ -200,7 +233,7 @@ export function GlassButton({
         ]}
       >
         <GlassSurface
-          intensity={50}
+          intensity={74}
           radius={radius}
           style={StyleSheet.absoluteFill}
           theme={theme}
@@ -214,15 +247,26 @@ export function GlassButton({
 const styles = StyleSheet.create({
   glassSurface: {
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     overflow: "hidden",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
   },
   tintOverlay: {
-    opacity: 0.86,
+    opacity: 1,
   },
   hairline: {
-    borderWidth: StyleSheet.hairlineWidth,
-    opacity: 0.42,
+    borderWidth: 1,
+    opacity: 0.72,
+  },
+  topHighlight: {
+    height: 1,
+    left: 1,
+    opacity: 0.92,
+    position: "absolute",
+    right: 1,
+    top: 1,
   },
   glassContent: {
     position: "relative",
