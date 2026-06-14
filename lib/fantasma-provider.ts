@@ -1,4 +1,5 @@
 import type { UserContextData } from "../contexts/user-context";
+import { PACO_API_BASE_URL } from "./api-config";
 import type { MealType } from "./logging";
 import { getSupabase } from "./supabase";
 
@@ -37,8 +38,6 @@ export type FantasmaProviderReply = {
 export type FantasmaProvider = {
   send: (input: FantasmaProviderInput) => Promise<FantasmaProviderReply>;
 };
-
-const DEFAULT_WEB_BASE_URL = "https://www.pacopeptide.com";
 
 export type FantasmaErrorCode =
   | "quota_exhausted"
@@ -191,10 +190,7 @@ export const viaFantasmaProvider: FantasmaProvider = {
       );
     }
 
-    const baseUrl =
-      process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, "") ??
-      DEFAULT_WEB_BASE_URL;
-    const fantasmaUrl = `${baseUrl}/api/fantasma`;
+    const fantasmaUrl = `${PACO_API_BASE_URL}/api/fantasma`;
 
     console.log("[fantasma] POST", fantasmaUrl, "session", Boolean(session.access_token));
     const response = await fetch(fantasmaUrl, {

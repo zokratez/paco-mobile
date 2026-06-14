@@ -5,6 +5,7 @@ import type {
   NutritionSearchResult,
   ServingBasis,
 } from "./types";
+import { PACO_API_BASE_URL } from "../api-config";
 import { getSupabase } from "../supabase";
 
 const USDA_BASE_URL = "https://api.nal.usda.gov/fdc/v1";
@@ -147,7 +148,7 @@ export class PacoNutritionProvider implements NutritionProvider {
   private readonly baseUrl: string;
 
   constructor(baseUrl?: string) {
-    this.baseUrl = baseUrl ?? "https://www.pacopeptide.com";
+    this.baseUrl = baseUrl ?? PACO_API_BASE_URL;
   }
 
   async search(): Promise<NutritionSearchResult[]> {
@@ -190,7 +191,5 @@ export function createConfiguredNutritionProvider() {
   if (process.env.EXPO_PUBLIC_NUTRITION_TRANSPORT === "local-usda") {
     return createUsdaNutritionProvider();
   }
-  return new PacoNutritionProvider(
-    process.env.EXPO_PUBLIC_PACO_WEB_URL?.replace(/\/$/, ""),
-  );
+  return new PacoNutritionProvider(PACO_API_BASE_URL);
 }
