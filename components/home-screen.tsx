@@ -11,11 +11,12 @@ import {
   StyleSheet,
   Switch,
   Text,
+  useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { COLORS, PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
@@ -59,21 +60,17 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "settings", label: "Ajustes" },
 ];
 
-const TODAY = {
-  bg: "#050505",
-  border: "rgba(255, 255, 255, 0.24)",
-  card: "#0b0b0b",
-  cardStrong: "#151515",
-  muted: "rgba(255, 255, 255, 0.52)",
-  text: "#f7f3ed",
-  textSoft: "rgba(255, 255, 255, 0.78)",
-  voice: "#f1e1cf",
-} as const;
+type TodayTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type TodayStyles = ReturnType<typeof createTodayStyles>;
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme();
   const { signOut, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
+  const todayTheme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const todayStyles = useMemo(() => createTodayStyles(todayTheme), [todayTheme]);
   const [fontsLoaded] = useFonts({
     Pacifico: require("../assets/fonts/Pacifico-Regular.ttf"),
   });
@@ -102,6 +99,8 @@ export function HomeScreen() {
           data={userContext.data}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
           onSignOut={signOut}
+          theme={todayTheme}
+          themeStyles={todayStyles}
           userLabel={user?.email ?? user?.id ?? "Signed in"}
         />
       );
@@ -126,10 +125,14 @@ export function HomeScreen() {
           setScreen("fantasma");
         }}
         onOpenScanner={() => setScreen("scanner")}
+        theme={todayTheme}
+        themeStyles={todayStyles}
         userId={user?.id ?? null}
       />
     );
   }, [
+    todayTheme,
+    todayStyles,
     fantasmaSession,
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
@@ -147,17 +150,18 @@ export function HomeScreen() {
     <View
       style={[
         styles.wrap,
-        isTodayShell && styles.wrapToday,
+        isTodayShell && todayStyles.wrapToday,
         { paddingTop: insets.top + (isTodayShell ? 14 : 18) },
       ]}
     >
-      <StatusBar style="light" />
+      <StatusBar style={isTodayShell && colorScheme === "light" ? "dark" : "light"} />
       <View style={[styles.topNav, isTodayShell && styles.topNavToday]}>
         <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
           <Text
             style={[
               styles.homeButtonText,
               isTodayShell && styles.homeButtonTextToday,
+              isTodayShell && todayStyles.homeButtonTextToday,
               isTodayShell && fontsLoaded && styles.homeButtonPacifico,
             ]}
           >
@@ -173,17 +177,17 @@ export function HomeScreen() {
                 onPress={() => setScreen(tab.key)}
                 style={[
                   styles.tab,
-                  isTodayShell && styles.tabToday,
+                  isTodayShell && todayStyles.tabToday,
                   active && styles.tabActive,
-                  isTodayShell && active && styles.tabActiveToday,
+                  isTodayShell && active && todayStyles.tabActiveToday,
                 ]}
               >
                 <Text
                   style={[
                     styles.tabText,
-                    isTodayShell && styles.tabTextToday,
+                    isTodayShell && todayStyles.tabTextToday,
                     active && styles.tabTextActive,
-                    isTodayShell && active && styles.tabTextActiveToday,
+                    isTodayShell && active && todayStyles.tabTextActiveToday,
                   ]}
                 >
                   {tab.label}
@@ -207,6 +211,8 @@ function TodayContent({
   isLoading,
   onOpenFantasma,
   onOpenScanner,
+  theme,
+  themeStyles,
   userId,
 }: {
   alertsEnabled: boolean;
@@ -215,6 +221,8 @@ function TodayContent({
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
   onOpenScanner: () => void;
+  theme: TodayTheme;
+  themeStyles: TodayStyles;
   userId: string | null;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
@@ -223,62 +231,83 @@ function TodayContent({
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.todayTitle}>Today</Text>
+        <Text style={[styles.todayTitle, themeStyles.todayTitle]}>Today</Text>
 
         {isLoading && (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator color={TODAY.text} />
-            <Text style={styles.loadingText}>Cargando tus señales...</Text>
+          <View style={[styles.loadingCard, themeStyles.loadingCard]}>
+            <ActivityIndicator color={theme.textPrimary} />
+            <Text style={[styles.loadingText, themeStyles.loadingText]}>
+              Cargando tus señales...
+            </Text>
           </View>
         )}
 
         {error && (
-          <View style={styles.errorCard}>
+          <View style={[styles.errorCard, themeStyles.errorCard]}>
             <Text style={styles.errorText}>{error.message}</Text>
           </View>
         )}
 
         {data && (
           <>
-            <View style={styles.observationCard}>
-              <Text style={styles.todayLine}>
+            <View style={[styles.observationCard, themeStyles.observationCard]}>
+              <Text style={[styles.todayLine, themeStyles.todayLine]}>
                 {observation}
               </Text>
             </View>
-            <TodaySummaryStrip data={data} />
+            <TodaySummaryStrip data={data} themeStyles={themeStyles} />
           </>
         )}
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
         onDismiss={celebrationMoment.dismiss}
+        themeStyles={themeStyles}
       />
       <View style={styles.bottomActionDock}>
         {alertsEnabled && data && observation && (
           <Pressable
             onPress={() => onOpenFantasma(observation, data)}
-            style={({ pressed }) => [styles.floatingPill, pressed && styles.floatingPillPressed]}
+            style={({ pressed }) => [
+              styles.floatingPill,
+              themeStyles.floatingPill,
+              pressed && styles.floatingPillPressed,
+            ]}
           >
-            <Text style={styles.floatingPillLabel}>paco</Text>
-            <Text style={styles.floatingPillText} numberOfLines={1}>
+            <Text style={[styles.floatingPillLabel, themeStyles.floatingPillLabel]}>
+              paco
+            </Text>
+            <Text style={[styles.floatingPillText, themeStyles.floatingPillText]} numberOfLines={1}>
               {observation}
             </Text>
           </Pressable>
         )}
         <Pressable
           onPress={onOpenScanner}
-          style={({ pressed }) => [styles.scannerHero, pressed && styles.scannerHeroPressed]}
+          style={({ pressed }) => [
+            styles.scannerHero,
+            themeStyles.scannerHero,
+            pressed && styles.scannerHeroPressed,
+          ]}
         >
-          <Text style={styles.scannerHeroText}>Escanear comida</Text>
+          <Text style={[styles.scannerHeroText, themeStyles.scannerHeroText]}>
+            Escanear comida
+          </Text>
         </Pressable>
       </View>
     </View>
   );
 }
 
-function TodaySummaryStrip({ data }: { data: UserContextData }) {
+function TodaySummaryStrip({
+  data,
+  themeStyles,
+}: {
+  data: UserContextData;
+  themeStyles: TodayStyles;
+}) {
   return (
-    <Text style={styles.summaryLine}>
+    <Text style={[styles.summaryLine, themeStyles.summaryLine]}>
       Calorías {Math.round(data.caloriesIn)} · Proteína {Math.round(data.proteinG)} · Agua{" "}
       {Math.round(data.waterMl)}
     </Text>
@@ -447,9 +476,11 @@ function useCelebrationMoment(data: UserContextData | undefined, userId: string 
 function CelebrationMoment({
   celebration,
   onDismiss,
+  themeStyles,
 }: {
   celebration: Celebration | null;
   onDismiss: () => void;
+  themeStyles: TodayStyles;
 }) {
   const opacity = useMemo(() => new Animated.Value(0), []);
   const translateY = useMemo(() => new Animated.Value(-10), []);
@@ -563,10 +594,12 @@ function CelebrationMoment({
         onPress={fadeOut}
         onPressIn={clearDismissTimer}
         onPressOut={() => scheduleDismiss(2500)}
-        style={styles.celebrationToast}
+        style={[styles.celebrationToast, themeStyles.celebrationToast]}
       >
-        <Text style={styles.celebrationLabel}>CONQUISTA</Text>
-        <Text style={styles.celebrationLine} numberOfLines={2}>
+        <Text style={[styles.celebrationLabel, themeStyles.celebrationLabel]}>
+          CONQUISTA
+        </Text>
+        <Text style={[styles.celebrationLine, themeStyles.celebrationLine]} numberOfLines={2}>
           {celebration.title} {celebration.body}
         </Text>
       </Pressable>
@@ -600,12 +633,16 @@ function SettingsScreen({
   data,
   onToggleAlerts,
   onSignOut,
+  theme,
+  themeStyles,
   userLabel,
 }: {
   alertsEnabled: boolean;
   data?: UserContextData;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
   onSignOut: () => void;
+  theme: TodayTheme;
+  themeStyles: TodayStyles;
   userLabel: string;
 }) {
   return (
@@ -616,20 +653,22 @@ function SettingsScreen({
         Controles locales para esta primera versión nativa.
       </Text>
 
-      <View style={styles.statusCard}>
+      <View style={[styles.statusCard, themeStyles.statusCard]}>
         <View style={styles.settingRow}>
           <View style={styles.settingCopy}>
-            <Text style={styles.statusLabel}>Alertas de El Fantasma</Text>
-            <Text style={styles.settingBody}>
+            <Text style={[styles.statusLabel, themeStyles.statusLabel]}>
+              Alertas de El Fantasma
+            </Text>
+            <Text style={[styles.settingBody, themeStyles.settingBody]}>
               Muestra u oculta la tarjeta observadora en Today. Guardado solo en
               este dispositivo.
             </Text>
           </View>
           <Switch
-            ios_backgroundColor={COLORS.panelStrong}
+            ios_backgroundColor={theme.surfaceStrong}
             onValueChange={(next) => void onToggleAlerts(next)}
-            thumbColor={alertsEnabled ? COLORS.brass : COLORS.textMuted}
-            trackColor={{ false: COLORS.panelStrong, true: COLORS.border }}
+            thumbColor={alertsEnabled ? theme.textPrimary : theme.textQuiet}
+            trackColor={{ false: theme.surfaceStrong, true: theme.borderStrong }}
             value={alertsEnabled}
           />
         </View>
@@ -638,23 +677,34 @@ function SettingsScreen({
       {data && (
         <>
           <HealthKitSignals caloriesIn={data.caloriesIn} />
-          <MacroTargets data={data} />
+          <MacroTargets data={data} themeStyles={themeStyles} />
         </>
       )}
 
-      <View style={styles.statusCard}>
-        <Text style={styles.statusLabel}>Sesión</Text>
-        <Text style={styles.statusValue}>{userLabel}</Text>
+      <View style={[styles.statusCard, themeStyles.statusCard]}>
+        <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Sesión</Text>
+        <Text style={[styles.statusValue, themeStyles.statusValue]}>{userLabel}</Text>
       </View>
 
-      <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-        <Text style={styles.secondaryText}>Cerrar sesión</Text>
+      <Pressable
+        onPress={onSignOut}
+        style={[styles.secondaryButton, themeStyles.secondaryButton]}
+      >
+        <Text style={[styles.secondaryText, themeStyles.secondaryText]}>
+          Cerrar sesión
+        </Text>
       </Pressable>
     </ScrollView>
   );
 }
 
-function MacroTargets({ data }: { data: UserContextData }) {
+function MacroTargets({
+  data,
+  themeStyles,
+}: {
+  data: UserContextData;
+  themeStyles: TodayStyles;
+}) {
   const hasAnyTarget =
     data.targets.calories !== null ||
     data.targets.proteinG !== null ||
@@ -662,27 +712,51 @@ function MacroTargets({ data }: { data: UserContextData }) {
     data.targets.fatG !== null;
 
   return (
-    <View style={styles.targetsCard}>
-      <Text style={styles.statusLabel}>Goal-aware macros</Text>
-      <Text style={styles.targetsNote}>
+    <View style={[styles.targetsCard, themeStyles.targetsCard]}>
+      <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Goal-aware macros</Text>
+      <Text style={[styles.targetsNote, themeStyles.targetsNote]}>
         Native reads the same profile targets web derives from TDEE. It does not
         duplicate the calculator.
       </Text>
       {!hasAnyTarget ? (
-        <Text style={styles.emptyTarget}>
+        <Text style={[styles.emptyTarget, themeStyles.emptyTarget]}>
           No profile targets yet. Set them in PACO web/onboarding, then native
           will read the same columns.
         </Text>
       ) : (
         <View style={styles.targetRows}>
-          <TargetRow label="Calories" current={data.caloriesIn} target={data.targets.calories} unit="kcal" />
-          <TargetRow label="Protein" current={data.proteinG} target={data.targets.proteinG} unit="g" />
-          <TargetRow label="Carbs" current={data.carbsG} target={data.targets.carbsG} unit="g" />
-          <TargetRow label="Fat" current={data.fatG} target={data.targets.fatG} unit="g" />
+          <TargetRow
+            current={data.caloriesIn}
+            label="Calories"
+            target={data.targets.calories}
+            themeStyles={themeStyles}
+            unit="kcal"
+          />
+          <TargetRow
+            current={data.proteinG}
+            label="Protein"
+            target={data.targets.proteinG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
+          <TargetRow
+            current={data.carbsG}
+            label="Carbs"
+            target={data.targets.carbsG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
+          <TargetRow
+            current={data.fatG}
+            label="Fat"
+            target={data.targets.fatG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
         </View>
       )}
       {(data.targets.goalType || data.targets.source) && (
-        <Text style={styles.targetMeta}>
+        <Text style={[styles.targetMeta, themeStyles.targetMeta]}>
           {data.targets.goalType ?? "goal"} · {data.targets.source ?? "profile"}
         </Text>
       )}
@@ -694,26 +768,28 @@ function TargetRow({
   label,
   current,
   target,
+  themeStyles,
   unit,
 }: {
   label: string;
   current: number;
   target: number | null;
+  themeStyles: TodayStyles;
   unit: string;
 }) {
   const pct = target && target > 0 ? Math.min(100, (current / target) * 100) : 0;
   return (
     <View style={styles.targetRow}>
       <View style={styles.targetHeader}>
-        <Text style={styles.targetLabel}>{label}</Text>
-        <Text style={styles.targetValue}>
+        <Text style={[styles.targetLabel, themeStyles.targetLabel]}>{label}</Text>
+        <Text style={[styles.targetValue, themeStyles.targetValue]}>
           {Math.round(current)} {unit}
           {target === null ? "" : ` / ${Math.round(target)} ${unit}`}
         </Text>
       </View>
       {target !== null && (
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+        <View style={[styles.progressTrack, themeStyles.progressTrack]}>
+          <View style={[styles.progressFill, themeStyles.progressFill, { width: `${pct}%` }]} />
         </View>
       )}
     </View>
@@ -726,7 +802,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   wrapToday: {
-    backgroundColor: TODAY.bg,
   },
   topNav: {
     borderBottomColor: COLORS.border,
@@ -751,7 +826,6 @@ const styles = StyleSheet.create({
     letterSpacing: 5,
   },
   homeButtonTextToday: {
-    color: TODAY.text,
     fontSize: 26,
     letterSpacing: 0,
     lineHeight: 34,
@@ -773,8 +847,6 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   tabToday: {
-    borderColor: TODAY.border,
-    backgroundColor: TODAY.card,
     paddingHorizontal: 15,
   },
   tabActive: {
@@ -782,8 +854,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.brass,
   },
   tabActiveToday: {
-    backgroundColor: "#111111",
-    borderColor: "rgba(255, 255, 255, 0.72)",
   },
   tabText: {
     color: COLORS.text,
@@ -791,13 +861,11 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   tabTextToday: {
-    color: TODAY.textSoft,
   },
   tabTextActive: {
     color: COLORS.bg,
   },
   tabTextActiveToday: {
-    color: TODAY.text,
   },
   content: {
     flex: 1,
@@ -820,7 +888,6 @@ const styles = StyleSheet.create({
   },
   todayTitle: {
     alignSelf: "center",
-    color: TODAY.muted,
     fontSize: 17,
     fontWeight: "900",
     letterSpacing: 0.2,
@@ -828,8 +895,6 @@ const styles = StyleSheet.create({
   },
   observationCard: {
     alignSelf: "stretch",
-    backgroundColor: "rgba(255, 255, 255, 0.03)",
-    borderColor: TODAY.border,
     borderRadius: 34,
     borderWidth: 1,
     marginBottom: 34,
@@ -839,7 +904,6 @@ const styles = StyleSheet.create({
   todayLine: {
     alignSelf: "center",
     textAlign: "center",
-    color: TODAY.voice,
     fontFamily: "Iowan Old Style",
     fontSize: 25,
     lineHeight: 34,
@@ -847,7 +911,6 @@ const styles = StyleSheet.create({
   },
   summaryLine: {
     alignSelf: "center",
-    color: "rgba(255, 255, 255, 0.48)",
     fontSize: 13,
     fontWeight: "700",
     letterSpacing: 0.1,
@@ -880,8 +943,6 @@ const styles = StyleSheet.create({
   },
   loadingCard: {
     alignItems: "center",
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
     borderRadius: 22,
     borderWidth: 1,
     flexDirection: "row",
@@ -890,11 +951,9 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   loadingText: {
-    color: TODAY.muted,
     fontSize: 15,
   },
   errorCard: {
-    backgroundColor: TODAY.card,
     borderColor: COLORS.danger,
     borderRadius: 22,
     borderWidth: 1,
@@ -946,11 +1005,8 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   celebrationToast: {
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
     borderRadius: 20,
     borderWidth: 1,
-    shadowColor: TODAY.text,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.12,
     shadowRadius: 18,
@@ -958,14 +1014,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   celebrationLabel: {
-    color: TODAY.textSoft,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   celebrationLine: {
-    color: TODAY.text,
     fontSize: 14,
     fontWeight: "900",
     lineHeight: 19,
@@ -980,8 +1034,6 @@ const styles = StyleSheet.create({
   },
   scannerHero: {
     alignItems: "center",
-    backgroundColor: TODAY.card,
-    borderColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
     borderRadius: RADIUS.pill,
     justifyContent: "center",
@@ -993,42 +1045,34 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.992 }],
   },
   scannerHeroLabel: {
-    color: "rgba(255, 250, 245, 0.78)",
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 1.8,
     textTransform: "uppercase",
   },
   scannerHeroText: {
-    color: TODAY.text,
     fontSize: 20,
     fontWeight: "900",
     letterSpacing: -0.3,
   },
   statusCard: {
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
     borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsCard: {
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
     borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsNote: {
-    color: TODAY.muted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
   },
   emptyTarget: {
-    color: TODAY.text,
     fontSize: 15,
     lineHeight: 21,
     marginTop: 14,
@@ -1046,28 +1090,23 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   targetLabel: {
-    color: TODAY.text,
     fontSize: 14,
     fontWeight: "800",
   },
   targetValue: {
-    color: TODAY.muted,
     fontSize: 13,
     fontWeight: "700",
   },
   progressTrack: {
-    backgroundColor: TODAY.cardStrong,
     borderRadius: RADIUS.pill,
     height: 7,
     overflow: "hidden",
   },
   progressFill: {
-    backgroundColor: TODAY.text,
     borderRadius: RADIUS.pill,
     height: 7,
   },
   targetMeta: {
-    color: TODAY.muted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1.2,
@@ -1075,14 +1114,12 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   statusLabel: {
-    color: TODAY.muted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   statusValue: {
-    color: TODAY.text,
     fontSize: 16,
     fontWeight: "700",
     marginTop: 8,
@@ -1104,27 +1141,22 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: "center",
-    borderColor: TODAY.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 8,
     paddingVertical: 16,
   },
   secondaryText: {
-    color: TODAY.text,
     fontSize: 15,
     fontWeight: "800",
   },
   floatingPill: {
     alignSelf: "center",
-    backgroundColor: TODAY.card,
-    borderColor: TODAY.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     minHeight: 50,
     paddingHorizontal: 16,
     paddingVertical: 9,
-    shadowColor: TODAY.text,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.12,
     shadowRadius: 20,
@@ -1134,16 +1166,135 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   floatingPillLabel: {
-    color: TODAY.text,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.5,
     textTransform: "uppercase",
   },
   floatingPillText: {
-    color: TODAY.textSoft,
     fontSize: 13,
     fontWeight: "700",
     marginTop: 3,
   },
 });
+
+function createTodayStyles(theme: TodayTheme) {
+  return StyleSheet.create({
+    wrapToday: {
+      backgroundColor: theme.background,
+    },
+    homeButtonTextToday: {
+      color: theme.textPrimary,
+    },
+    tabToday: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    tabActiveToday: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    tabTextToday: {
+      color: theme.textSecondary,
+    },
+    tabTextActiveToday: {
+      color: theme.textPrimary,
+    },
+    todayTitle: {
+      color: theme.textQuiet,
+    },
+    observationCard: {
+      backgroundColor: theme.observationFill,
+      borderColor: theme.border,
+    },
+    todayLine: {
+      color: theme.voice,
+    },
+    summaryLine: {
+      color: theme.quietLine,
+    },
+    loadingCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    loadingText: {
+      color: theme.textQuiet,
+    },
+    errorCard: {
+      backgroundColor: theme.surface,
+    },
+    celebrationToast: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      shadowColor: theme.textPrimary,
+    },
+    celebrationLabel: {
+      color: theme.textSecondary,
+    },
+    celebrationLine: {
+      color: theme.textPrimary,
+    },
+    scannerHero: {
+      backgroundColor: theme.pill,
+      borderColor: theme.borderStrong,
+    },
+    scannerHeroText: {
+      color: theme.textPrimary,
+    },
+    statusCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    targetsCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    targetsNote: {
+      color: theme.textQuiet,
+    },
+    emptyTarget: {
+      color: theme.textPrimary,
+    },
+    targetLabel: {
+      color: theme.textPrimary,
+    },
+    targetValue: {
+      color: theme.textQuiet,
+    },
+    progressTrack: {
+      backgroundColor: theme.surfaceStrong,
+    },
+    progressFill: {
+      backgroundColor: theme.textPrimary,
+    },
+    targetMeta: {
+      color: theme.textQuiet,
+    },
+    statusLabel: {
+      color: theme.textQuiet,
+    },
+    statusValue: {
+      color: theme.textPrimary,
+    },
+    settingBody: {
+      color: theme.textQuiet,
+    },
+    secondaryButton: {
+      borderColor: theme.border,
+    },
+    secondaryText: {
+      color: theme.textPrimary,
+    },
+    floatingPill: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+      shadowColor: theme.textPrimary,
+    },
+    floatingPillLabel: {
+      color: theme.textPrimary,
+    },
+    floatingPillText: {
+      color: theme.textSecondary,
+    },
+  });
+}
