@@ -1,27 +1,40 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { StatusBar } from "expo-status-bar";
+import { useFonts } from "expo-font";
 import {
   ActivityIndicator,
   Animated,
+  Linking,
   PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  useColorScheme,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { COLORS, PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import {
+  acceptPacoAiConsent,
+  currentPacoLocale,
+  hasAcceptedPacoAiConsent,
+  pacoAiConsentCopy,
+  PACO_LEGAL_URLS,
+} from "../lib/paco-compliance";
 import { accountDeleteErrorMessage, deletePacoAccount } from "../lib/account-delete";
 import { AccountDeleteModal } from "./account-delete-modal";
+import { BlurredScrollHeader, GlassButton, Tile } from "./glass-primitives";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
+import { FloatingGoalPill } from "./goal-pill";
 import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
@@ -31,6 +44,7 @@ import {
   WaterLogScreen,
   WeightLogScreen,
 } from "./logging-screens";
+import { PacoConsentModal } from "./paco-consent-modal";
 
 let celebrationShownThisSession = false;
 
@@ -59,19 +73,27 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "settings", label: "Ajustes" },
 ];
 
-function currentPacoLocale(): "es" | "en" {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
-  return locale.toLowerCase().startsWith("en") ? "en" : "es";
-}
+type TodayTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type TodayStyles = ReturnType<typeof createTodayStyles>;
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme();
   const { signOut, signOutLocal, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
+  const todayTheme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const todayStyles = useMemo(() => createTodayStyles(todayTheme), [todayTheme]);
+  const [fontsLoaded] = useFonts({
+    Pacifico: require("../assets/fonts/Pacifico-Regular.ttf"),
+  });
   const [fantasmaSession, setFantasmaSession] = useState<{
     observation: string;
     context: UserContextData;
   } | null>(null);
+  const [hasAcceptedConsent, setHasAcceptedConsent] = useState(false);
+  const [isConsentLoaded, setIsConsentLoaded] = useState(false);
+  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
@@ -79,6 +101,38 @@ export function HomeScreen() {
   const fantasmaSettings = useFantasmaSettings();
 
   const onSaved = () => setScreen("today");
+  const consentGateVisible = isConsentLoaded && !hasAcceptedConsent;
+  const pacoNoticeVisible = hasAcceptedConsent && isNoticeOpen;
+  const shouldShowFloatingGoalPill =
+    screen !== "scanner" &&
+    !consentGateVisible &&
+    !pacoNoticeVisible &&
+    !isDeleteAccountOpen;
+
+  useEffect(() => {
+    let isMounted = true;
+
+    void hasAcceptedPacoAiConsent()
+      .then((accepted) => {
+        if (isMounted) setHasAcceptedConsent(accepted);
+      })
+      .catch(() => {
+        if (isMounted) setHasAcceptedConsent(false);
+      })
+      .finally(() => {
+        if (isMounted) setIsConsentLoaded(true);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleAcceptConsent = useCallback(async () => {
+    await acceptPacoAiConsent();
+    setHasAcceptedConsent(true);
+    setIsNoticeOpen(false);
+  }, []);
 
   const handleOpenDeleteAccount = useCallback(() => {
     setDeleteAccountError(null);
@@ -120,8 +174,14 @@ export function HomeScreen() {
       return (
         <SettingsScreen
           alertsEnabled={fantasmaSettings.alertsEnabled}
+          data={userContext.data}
           onDeleteAccount={handleOpenDeleteAccount}
+          onOpenPacoNotice={() => setIsNoticeOpen(true)}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
+          onSignOut={signOut}
+          theme={todayTheme}
+          themeStyles={todayStyles}
+          userLabel={user?.email ?? user?.id ?? "Signed in"}
         />
       );
     }
@@ -141,19 +201,27 @@ export function HomeScreen() {
         error={userContext.error}
         isLoading={userContext.isLoading}
         onOpenFantasma={(observation, context) => {
+          if (!hasAcceptedConsent) {
+            setIsNoticeOpen(true);
+            return;
+          }
           setFantasmaSession({ observation, context });
           setScreen("fantasma");
         }}
-        onSignOut={signOut}
+        onOpenScanner={() => setScreen("scanner")}
+        theme={todayTheme}
+        themeStyles={todayStyles}
         userId={user?.id ?? null}
-        userLabel={user?.email ?? user?.id ?? "Signed in"}
       />
     );
   }, [
+    todayTheme,
+    todayStyles,
     fantasmaSession,
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
     handleOpenDeleteAccount,
+    hasAcceptedConsent,
     screen,
     signOut,
     user?.email,
@@ -162,31 +230,96 @@ export function HomeScreen() {
     userContext.error,
     userContext.isLoading,
   ]);
+  const isTodayShell =
+    screen === "today" ||
+    screen === "fantasma" ||
+    screen === "scanner" ||
+    screen === "dose" ||
+    screen === "food" ||
+    screen === "weight" ||
+    screen === "water" ||
+    screen === "sleep" ||
+    screen === "symptom" ||
+    screen === "coach" ||
+    screen === "settings";
 
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
-      <View style={styles.topNav}>
-        <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
-          <Text style={styles.homeButtonText}>PACO</Text>
-        </Pressable>
+    <View
+      style={[
+        styles.wrap,
+        isTodayShell && todayStyles.wrapToday,
+        { paddingTop: insets.top + (isTodayShell ? 14 : 18) },
+      ]}
+    >
+      <StatusBar style={isTodayShell && colorScheme === "light" ? "dark" : "light"} />
+      <BlurredScrollHeader
+        style={[styles.topNav, isTodayShell && styles.topNavToday]}
+        theme={todayTheme}
+      >
+        <View style={styles.brandGoalRow}>
+          <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
+            <Text
+              style={[
+                styles.homeButtonText,
+                isTodayShell && styles.homeButtonTextToday,
+                isTodayShell && todayStyles.homeButtonTextToday,
+                isTodayShell && fontsLoaded && styles.homeButtonPacifico,
+              ]}
+            >
+              {isTodayShell ? "paco" : "PACO"}
+            </Text>
+          </Pressable>
+        </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
           {logTabs.map((tab) => {
             const active = screen === tab.key;
             return (
-              <Pressable
+              <GlassButton
                 key={tab.key}
                 onPress={() => setScreen(tab.key)}
-                style={[styles.tab, active && styles.tabActive]}
+                style={[
+                  styles.tab,
+                  isTodayShell && todayStyles.tabToday,
+                  active && styles.tabActive,
+                  isTodayShell && active && todayStyles.tabActiveToday,
+                ]}
+                theme={todayTheme}
               >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    isTodayShell && todayStyles.tabTextToday,
+                    active && styles.tabTextActive,
+                    isTodayShell && active && todayStyles.tabTextActiveToday,
+                  ]}
+                >
                   {tab.label}
                 </Text>
-              </Pressable>
+              </GlassButton>
             );
           })}
         </ScrollView>
+      </BlurredScrollHeader>
+      <View style={[styles.content, isTodayShell && styles.contentToday]}>
+        {content}
       </View>
-      <View style={styles.content}>{content}</View>
+      {shouldShowFloatingGoalPill && (
+        <FloatingGoalPill
+          data={userContext.data}
+          isLoading={userContext.isLoading}
+          onPressSettings={() => setScreen("settings")}
+          theme={todayTheme}
+        />
+      )}
+      <PacoConsentModal
+        onAccept={handleAcceptConsent}
+        visible={isConsentLoaded && !hasAcceptedConsent}
+      />
+      <PacoConsentModal
+        onClose={() => setIsNoticeOpen(false)}
+        readOnly
+        visible={hasAcceptedConsent && isNoticeOpen}
+      />
       <AccountDeleteModal
         error={deleteAccountError}
         isDeleting={isDeletingAccount}
@@ -204,94 +337,107 @@ function TodayContent({
   error,
   isLoading,
   onOpenFantasma,
-  onSignOut,
+  onOpenScanner,
+  theme,
+  themeStyles,
   userId,
-  userLabel,
 }: {
   alertsEnabled: boolean;
   data?: UserContextData;
   error: Error | null;
   isLoading: boolean;
   onOpenFantasma: (observation: string, context: UserContextData) => void;
-  onSignOut: () => void;
+  onOpenScanner: () => void;
+  theme: TodayTheme;
+  themeStyles: TodayStyles;
   userId: string | null;
-  userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
+  const observation = data ? fantasmaObservationFor(data) : null;
 
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.kicker}>PACO</Text>
-        <Text style={styles.title}>Today</Text>
-        <Text style={styles.subtitle}>
-          Native Step 2 starts with shared web data: logs written here appear in
-          pacopeptide.com too.
-        </Text>
+        <Text style={[styles.todayTitle, themeStyles.todayTitle]}>Today</Text>
 
         {isLoading && (
-          <View style={styles.loadingCard}>
-            <ActivityIndicator color={COLORS.brass} />
-            <Text style={styles.loadingText}>Loading your signals...</Text>
-          </View>
+          <Tile style={[styles.loadingCard, themeStyles.loadingCard]} theme={theme}>
+            <ActivityIndicator color={theme.textPrimary} />
+            <Text style={[styles.loadingText, themeStyles.loadingText]}>
+              Cargando tus señales...
+            </Text>
+          </Tile>
         )}
 
         {error && (
-          <View style={styles.errorCard}>
+          <View style={[styles.errorCard, themeStyles.errorCard]}>
             <Text style={styles.errorText}>{error.message}</Text>
           </View>
         )}
 
         {data && (
           <>
-            {alertsEnabled && (
-              <FantasmaObserver
-                data={data}
-                onPress={(observation) => onOpenFantasma(observation, data)}
-              />
-            )}
-            <View style={styles.grid}>
-              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
-              <Metric
-                label="Weight"
-                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
-              />
-              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
-              <Metric
-                label="Sleep avg"
-                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
-              />
-            </View>
-            <HealthKitSignals caloriesIn={data.caloriesIn} />
-            <MacroTargets data={data} />
+            <Tile style={[styles.observationCard, themeStyles.observationCard]} theme={theme}>
+              <Text style={[styles.todayLine, themeStyles.todayLine]}>
+                {observation}
+              </Text>
+            </Tile>
+            <TodaySummaryStrip data={data} themeStyles={themeStyles} />
           </>
         )}
-
-        <View style={styles.statusCard}>
-          <Text style={styles.statusLabel}>Signed in</Text>
-          <Text style={styles.statusValue}>{userLabel}</Text>
-        </View>
-
-        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-          <Text style={styles.secondaryText}>Sign out</Text>
-        </Pressable>
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
         onDismiss={celebrationMoment.dismiss}
+        themeStyles={themeStyles}
       />
+      <View style={styles.bottomActionDock}>
+        {alertsEnabled && data && observation && (
+          <GlassButton
+            onPress={() => onOpenFantasma(observation, data)}
+            style={[
+              styles.floatingPill,
+              themeStyles.floatingPill,
+            ]}
+            theme={theme}
+          >
+            <Text style={[styles.floatingPillLabel, themeStyles.floatingPillLabel]}>
+              paco
+            </Text>
+            <Text style={[styles.floatingPillText, themeStyles.floatingPillText]} numberOfLines={1}>
+              {observation}
+            </Text>
+          </GlassButton>
+        )}
+        <GlassButton
+          onPress={onOpenScanner}
+          style={[
+            styles.scannerHero,
+            themeStyles.scannerHero,
+          ]}
+          theme={theme}
+        >
+          <Text style={[styles.scannerHeroText, themeStyles.scannerHeroText]}>
+            Escanear comida
+          </Text>
+        </GlassButton>
+      </View>
     </View>
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function TodaySummaryStrip({
+  data,
+  themeStyles,
+}: {
+  data: UserContextData;
+  themeStyles: TodayStyles;
+}) {
   return (
-    <View style={styles.metric}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
-    </View>
+    <Text style={[styles.summaryLine, themeStyles.summaryLine]}>
+      Calorías {Math.round(data.caloriesIn)} · Proteína {Math.round(data.proteinG)} · Agua{" "}
+      {Math.round(data.waterMl)}
+    </Text>
   );
 }
 
@@ -457,9 +603,11 @@ function useCelebrationMoment(data: UserContextData | undefined, userId: string 
 function CelebrationMoment({
   celebration,
   onDismiss,
+  themeStyles,
 }: {
   celebration: Celebration | null;
   onDismiss: () => void;
+  themeStyles: TodayStyles;
 }) {
   const opacity = useMemo(() => new Animated.Value(0), []);
   const translateY = useMemo(() => new Animated.Value(-10), []);
@@ -573,10 +721,12 @@ function CelebrationMoment({
         onPress={fadeOut}
         onPressIn={clearDismissTimer}
         onPressOut={() => scheduleDismiss(2500)}
-        style={styles.celebrationToast}
+        style={[styles.celebrationToast, themeStyles.celebrationToast]}
       >
-        <Text style={styles.celebrationLabel}>CONQUISTA</Text>
-        <Text style={styles.celebrationLine} numberOfLines={2}>
+        <Text style={[styles.celebrationLabel, themeStyles.celebrationLabel]}>
+          CONQUISTA
+        </Text>
+        <Text style={[styles.celebrationLine, themeStyles.celebrationLine]} numberOfLines={2}>
           {celebration.title} {celebration.body}
         </Text>
       </Pressable>
@@ -607,14 +757,27 @@ function FantasmaObserver({
 
 function SettingsScreen({
   alertsEnabled,
+  data,
   onDeleteAccount,
+  onOpenPacoNotice,
   onToggleAlerts,
+  onSignOut,
+  theme,
+  themeStyles,
+  userLabel,
 }: {
   alertsEnabled: boolean;
+  data?: UserContextData;
   onDeleteAccount: () => void;
+  onOpenPacoNotice: () => void;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
+  onSignOut: () => void;
+  theme: TodayTheme;
+  themeStyles: TodayStyles;
+  userLabel: string;
 }) {
   const locale = currentPacoLocale();
+  const legalCopy = pacoAiConsentCopy(locale);
   const deleteCopy =
     locale === "en"
       ? {
@@ -625,49 +788,121 @@ function SettingsScreen({
           body: "Elimina permanentemente tu cuenta y los datos de tu cuenta.",
           title: "Eliminar cuenta",
         };
+  const openPrivacy = () => void Linking.openURL(PACO_LEGAL_URLS.privacy);
+  const openTerms = () => void Linking.openURL(PACO_LEGAL_URLS.terms);
 
   return (
-    <ScrollView contentContainerStyle={styles.todayContent}>
+    <ScrollView contentContainerStyle={styles.settingsContent}>
       <Text style={styles.kicker}>PACO</Text>
       <Text style={styles.title}>Ajustes</Text>
       <Text style={styles.subtitle}>
         Controles locales para esta primera versión nativa.
       </Text>
 
-      <View style={styles.statusCard}>
+      <Tile style={[styles.statusCard, themeStyles.statusCard]} theme={theme}>
         <View style={styles.settingRow}>
           <View style={styles.settingCopy}>
-            <Text style={styles.statusLabel}>Alertas de El Fantasma</Text>
-            <Text style={styles.settingBody}>
+            <Text style={[styles.statusLabel, themeStyles.statusLabel]}>
+              Alertas de El Fantasma
+            </Text>
+            <Text style={[styles.settingBody, themeStyles.settingBody]}>
               Muestra u oculta la tarjeta observadora en Today. Guardado solo en
               este dispositivo.
             </Text>
           </View>
           <Switch
-            ios_backgroundColor={COLORS.panelStrong}
+            ios_backgroundColor={theme.surfaceStrong}
             onValueChange={(next) => void onToggleAlerts(next)}
-            thumbColor={alertsEnabled ? COLORS.brass : COLORS.textMuted}
-            trackColor={{ false: COLORS.panelStrong, true: COLORS.border }}
+            thumbColor={alertsEnabled ? theme.textPrimary : theme.textQuiet}
+            trackColor={{ false: theme.surfaceStrong, true: theme.borderStrong }}
             value={alertsEnabled}
           />
         </View>
-      </View>
+      </Tile>
 
-      <View style={styles.statusCard}>
-        <Text style={styles.statusLabel}>{locale === "en" ? "Account" : "Cuenta"}</Text>
-        <Pressable
+      {data && (
+        <>
+          <HealthKitSignals caloriesIn={data.caloriesIn} />
+          <MacroTargets data={data} theme={theme} themeStyles={themeStyles} />
+        </>
+      )}
+
+      <Tile style={[styles.statusCard, themeStyles.statusCard]} theme={theme}>
+        <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Sesión</Text>
+        <Text style={[styles.statusValue, themeStyles.statusValue]}>{userLabel}</Text>
+      </Tile>
+
+      <Tile style={[styles.statusCard, themeStyles.statusCard]} theme={theme}>
+        <Text style={[styles.statusLabel, themeStyles.statusLabel]}>
+          {locale === "en" ? "Account" : "Cuenta"}
+        </Text>
+        <GlassButton
           onPress={onDeleteAccount}
-          style={({ pressed }) => [styles.deleteAccountButton, pressed && styles.pressedCard]}
+          style={[styles.destructiveLink, themeStyles.destructiveLink]}
+          theme={theme}
         >
-          <Text style={styles.deleteAccountTitle}>{deleteCopy.title}</Text>
-          <Text style={styles.deleteAccountBody}>{deleteCopy.body}</Text>
-        </Pressable>
-      </View>
+          <Text style={[styles.destructiveLinkText, themeStyles.destructiveLinkText]}>
+            {deleteCopy.title}
+          </Text>
+          <Text style={[styles.destructiveLinkBody, themeStyles.destructiveLinkBody]}>
+            {deleteCopy.body}
+          </Text>
+        </GlassButton>
+      </Tile>
+
+      <Tile style={[styles.statusCard, themeStyles.statusCard]} theme={theme}>
+        <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Legal</Text>
+        <GlassButton
+          onPress={openPrivacy}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+          theme={theme}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {legalCopy.privacy}
+          </Text>
+        </GlassButton>
+        <GlassButton
+          onPress={openTerms}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+          theme={theme}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {legalCopy.terms}
+          </Text>
+        </GlassButton>
+        <GlassButton
+          onPress={onOpenPacoNotice}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+          theme={theme}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {locale === "en" ? "View PACO notice" : "Ver aviso de PACO"}
+          </Text>
+        </GlassButton>
+      </Tile>
+
+      <GlassButton
+        onPress={onSignOut}
+        style={[styles.secondaryButton, themeStyles.secondaryButton]}
+        theme={theme}
+      >
+        <Text style={[styles.secondaryText, themeStyles.secondaryText]}>
+          Cerrar sesión
+        </Text>
+      </GlassButton>
     </ScrollView>
   );
 }
 
-function MacroTargets({ data }: { data: UserContextData }) {
+function MacroTargets({
+  data,
+  theme,
+  themeStyles,
+}: {
+  data: UserContextData;
+  theme: TodayTheme;
+  themeStyles: TodayStyles;
+}) {
   const hasAnyTarget =
     data.targets.calories !== null ||
     data.targets.proteinG !== null ||
@@ -675,31 +910,55 @@ function MacroTargets({ data }: { data: UserContextData }) {
     data.targets.fatG !== null;
 
   return (
-    <View style={styles.targetsCard}>
-      <Text style={styles.statusLabel}>Goal-aware macros</Text>
-      <Text style={styles.targetsNote}>
+    <Tile style={[styles.targetsCard, themeStyles.targetsCard]} theme={theme}>
+      <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Goal-aware macros</Text>
+      <Text style={[styles.targetsNote, themeStyles.targetsNote]}>
         Native reads the same profile targets web derives from TDEE. It does not
         duplicate the calculator.
       </Text>
       {!hasAnyTarget ? (
-        <Text style={styles.emptyTarget}>
+        <Text style={[styles.emptyTarget, themeStyles.emptyTarget]}>
           No profile targets yet. Set them in PACO web/onboarding, then native
           will read the same columns.
         </Text>
       ) : (
         <View style={styles.targetRows}>
-          <TargetRow label="Calories" current={data.caloriesIn} target={data.targets.calories} unit="kcal" />
-          <TargetRow label="Protein" current={data.proteinG} target={data.targets.proteinG} unit="g" />
-          <TargetRow label="Carbs" current={data.carbsG} target={data.targets.carbsG} unit="g" />
-          <TargetRow label="Fat" current={data.fatG} target={data.targets.fatG} unit="g" />
+          <TargetRow
+            current={data.caloriesIn}
+            label="Calories"
+            target={data.targets.calories}
+            themeStyles={themeStyles}
+            unit="kcal"
+          />
+          <TargetRow
+            current={data.proteinG}
+            label="Protein"
+            target={data.targets.proteinG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
+          <TargetRow
+            current={data.carbsG}
+            label="Carbs"
+            target={data.targets.carbsG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
+          <TargetRow
+            current={data.fatG}
+            label="Fat"
+            target={data.targets.fatG}
+            themeStyles={themeStyles}
+            unit="g"
+          />
         </View>
       )}
       {(data.targets.goalType || data.targets.source) && (
-        <Text style={styles.targetMeta}>
+        <Text style={[styles.targetMeta, themeStyles.targetMeta]}>
           {data.targets.goalType ?? "goal"} · {data.targets.source ?? "profile"}
         </Text>
       )}
-    </View>
+    </Tile>
   );
 }
 
@@ -707,26 +966,28 @@ function TargetRow({
   label,
   current,
   target,
+  themeStyles,
   unit,
 }: {
   label: string;
   current: number;
   target: number | null;
+  themeStyles: TodayStyles;
   unit: string;
 }) {
   const pct = target && target > 0 ? Math.min(100, (current / target) * 100) : 0;
   return (
     <View style={styles.targetRow}>
       <View style={styles.targetHeader}>
-        <Text style={styles.targetLabel}>{label}</Text>
-        <Text style={styles.targetValue}>
+        <Text style={[styles.targetLabel, themeStyles.targetLabel]}>{label}</Text>
+        <Text style={[styles.targetValue, themeStyles.targetValue]}>
           {Math.round(current)} {unit}
           {target === null ? "" : ` / ${Math.round(target)} ${unit}`}
         </Text>
       </View>
       {target !== null && (
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${pct}%` }]} />
+        <View style={[styles.progressTrack, themeStyles.progressTrack]}>
+          <View style={[styles.progressFill, themeStyles.progressFill, { width: `${pct}%` }]} />
         </View>
       )}
     </View>
@@ -736,6 +997,9 @@ function TargetRow({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+    backgroundColor: COLORS.bg,
+  },
+  wrapToday: {
   },
   topNav: {
     borderBottomColor: COLORS.border,
@@ -744,14 +1008,39 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     paddingHorizontal: 18,
   },
+  topNavToday: {
+    borderBottomWidth: 0,
+    gap: 14,
+    paddingBottom: 10,
+    paddingHorizontal: 22,
+  },
+  brandGoalRow: {
+    alignItems: "flex-start",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+    minHeight: 58,
+  },
   homeButton: {
     alignSelf: "flex-start",
+    flexShrink: 0,
+    paddingTop: 8,
   },
   homeButtonText: {
     color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 5,
+  },
+  homeButtonTextToday: {
+    fontSize: 26,
+    letterSpacing: 0,
+    lineHeight: 34,
+    textTransform: "lowercase",
+  },
+  homeButtonPacifico: {
+    fontFamily: "Pacifico",
+    fontWeight: "400",
   },
   tabRow: {
     gap: 8,
@@ -764,27 +1053,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
+  tabToday: {
+    paddingHorizontal: 15,
+  },
   tabActive: {
     backgroundColor: COLORS.brass,
     borderColor: COLORS.brass,
+  },
+  tabActiveToday: {
   },
   tabText: {
     color: COLORS.text,
     fontSize: 13,
     fontWeight: "800",
   },
+  tabTextToday: {
+  },
   tabTextActive: {
     color: COLORS.bg,
+  },
+  tabTextActiveToday: {
   },
   content: {
     flex: 1,
     padding: 18,
   },
+  contentToday: {
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    paddingBottom: 0,
+  },
   todayContent: {
-    paddingBottom: 120,
+    flexGrow: 1,
+    justifyContent: "center",
+    minHeight: "100%",
+    paddingBottom: 190,
+    paddingTop: 22,
   },
   todayFrame: {
     flex: 1,
+  },
+  todayTitle: {
+    alignSelf: "center",
+    fontSize: 17,
+    fontWeight: "900",
+    letterSpacing: 0.2,
+    marginBottom: 20,
+  },
+  observationCard: {
+    alignSelf: "stretch",
+    borderRadius: 34,
+    borderWidth: 1,
+    marginBottom: 34,
+    paddingHorizontal: 24,
+    paddingVertical: 26,
+  },
+  todayLine: {
+    alignSelf: "center",
+    textAlign: "center",
+    fontFamily: "Iowan Old Style",
+    fontSize: 25,
+    lineHeight: 34,
+    maxWidth: 360,
+  },
+  summaryLine: {
+    alignSelf: "center",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.1,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  settingsContent: {
+    paddingBottom: 120,
   },
   kicker: {
     color: COLORS.brass,
@@ -809,9 +1150,7 @@ const styles = StyleSheet.create({
   },
   loadingCard: {
     alignItems: "center",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     flexDirection: "row",
     gap: 12,
@@ -819,13 +1158,11 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   loadingText: {
-    color: COLORS.textMuted,
-    fontSize: 14,
+    fontSize: 15,
   },
   errorCard: {
-    backgroundColor: COLORS.panel,
     borderColor: COLORS.danger,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 16,
@@ -871,87 +1208,78 @@ const styles = StyleSheet.create({
     left: 0,
     position: "absolute",
     right: 0,
-    top: 8,
+    top: 4,
     zIndex: 10,
   },
   celebrationToast: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.brass,
-    borderRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
-    shadowColor: COLORS.bg,
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.12,
     shadowRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   celebrationLabel: {
-    color: COLORS.brass,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   celebrationLine: {
-    color: COLORS.text,
     fontSize: 14,
     fontWeight: "900",
     lineHeight: 19,
     marginTop: 4,
   },
-  grid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 18,
+  bottomActionDock: {
+    bottom: 22,
+    gap: 10,
+    left: 22,
+    position: "absolute",
+    right: 22,
   },
-  metric: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 22,
+  scannerHero: {
+    alignItems: "center",
     borderWidth: 1,
-    minHeight: 104,
-    padding: 15,
-    width: "48%",
+    borderRadius: RADIUS.pill,
+    justifyContent: "center",
+    minHeight: 64,
+    paddingHorizontal: 18,
   },
-  metricLabel: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
+  scannerHeroPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.992 }],
+  },
+  scannerHeroLabel: {
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.8,
     textTransform: "uppercase",
   },
-  metricValue: {
-    color: COLORS.text,
-    fontSize: 22,
-    fontWeight: "800",
-    marginTop: 14,
+  scannerHeroText: {
+    fontSize: 20,
+    fontWeight: "900",
+    letterSpacing: -0.3,
   },
   statusCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
-    borderRadius: 24,
+    borderRadius: 22,
     borderWidth: 1,
     marginBottom: 14,
     padding: 18,
   },
   targetsNote: {
-    color: COLORS.textMuted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
   },
   emptyTarget: {
-    color: COLORS.text,
     fontSize: 15,
     lineHeight: 21,
     marginTop: 14,
@@ -969,28 +1297,23 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   targetLabel: {
-    color: COLORS.text,
     fontSize: 14,
     fontWeight: "800",
   },
   targetValue: {
-    color: COLORS.textMuted,
     fontSize: 13,
     fontWeight: "700",
   },
   progressTrack: {
-    backgroundColor: COLORS.panelStrong,
     borderRadius: RADIUS.pill,
     height: 7,
     overflow: "hidden",
   },
   progressFill: {
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
     height: 7,
   },
   targetMeta: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1.2,
@@ -998,14 +1321,12 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   statusLabel: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
   statusValue: {
-    color: COLORS.text,
     fontSize: 16,
     fontWeight: "700",
     marginTop: 8,
@@ -1025,35 +1346,207 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 8,
   },
-  deleteAccountButton: {
-    borderColor: COLORS.danger,
-    borderRadius: 18,
+  settingsLink: {
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
-    marginTop: 14,
+    justifyContent: "center",
+    marginTop: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+  },
+  settingsLinkText: {
+    fontSize: 14,
+    fontWeight: "900",
+  },
+  destructiveLink: {
+    borderRadius: RADIUS.card,
+    borderWidth: 1,
+    marginTop: 12,
     padding: 14,
   },
-  deleteAccountTitle: {
-    color: COLORS.danger,
+  destructiveLinkText: {
     fontSize: 15,
     fontWeight: "900",
   },
-  deleteAccountBody: {
-    color: COLORS.textMuted,
+  destructiveLinkBody: {
     fontSize: 13,
+    fontWeight: "700",
     lineHeight: 19,
     marginTop: 6,
   },
   secondaryButton: {
     alignItems: "center",
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 8,
     paddingVertical: 16,
   },
   secondaryText: {
-    color: COLORS.text,
     fontSize: 15,
     fontWeight: "800",
   },
+  floatingPill: {
+    alignSelf: "center",
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+  },
+  floatingPillPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
+  floatingPillLabel: {
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+  },
+  floatingPillText: {
+    fontSize: 13,
+    fontWeight: "700",
+    marginTop: 3,
+  },
 });
+
+function createTodayStyles(theme: TodayTheme) {
+  return StyleSheet.create({
+    wrapToday: {
+      backgroundColor: theme.background,
+    },
+    homeButtonTextToday: {
+      color: theme.textPrimary,
+    },
+    tabToday: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    tabActiveToday: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    tabTextToday: {
+      color: theme.textSecondary,
+    },
+    tabTextActiveToday: {
+      color: theme.textPrimary,
+    },
+    todayTitle: {
+      color: theme.textQuiet,
+    },
+    observationCard: {
+      backgroundColor: theme.observationFill,
+      borderColor: theme.border,
+    },
+    todayLine: {
+      color: theme.voice,
+    },
+    summaryLine: {
+      color: theme.quietLine,
+    },
+    loadingCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    loadingText: {
+      color: theme.textQuiet,
+    },
+    errorCard: {
+      backgroundColor: theme.surface,
+    },
+    celebrationToast: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+      shadowColor: theme.textPrimary,
+    },
+    celebrationLabel: {
+      color: theme.textSecondary,
+    },
+    celebrationLine: {
+      color: theme.textPrimary,
+    },
+    scannerHero: {
+      backgroundColor: theme.pill,
+      borderColor: theme.borderStrong,
+    },
+    scannerHeroText: {
+      color: theme.textPrimary,
+    },
+    statusCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    targetsCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    targetsNote: {
+      color: theme.textQuiet,
+    },
+    emptyTarget: {
+      color: theme.textPrimary,
+    },
+    targetLabel: {
+      color: theme.textPrimary,
+    },
+    targetValue: {
+      color: theme.textQuiet,
+    },
+    progressTrack: {
+      backgroundColor: theme.surfaceStrong,
+    },
+    progressFill: {
+      backgroundColor: theme.textPrimary,
+    },
+    targetMeta: {
+      color: theme.textQuiet,
+    },
+    statusLabel: {
+      color: theme.textQuiet,
+    },
+    statusValue: {
+      color: theme.textPrimary,
+    },
+    settingBody: {
+      color: theme.textQuiet,
+    },
+    settingsLink: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    settingsLinkText: {
+      color: theme.textPrimary,
+    },
+    destructiveLink: {
+      backgroundColor: theme.pill,
+      borderColor: theme.danger,
+    },
+    destructiveLinkText: {
+      color: theme.danger,
+    },
+    destructiveLinkBody: {
+      color: theme.textQuiet,
+    },
+    secondaryButton: {
+      borderColor: theme.border,
+    },
+    secondaryText: {
+      color: theme.textPrimary,
+    },
+    floatingPill: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+      shadowColor: theme.textPrimary,
+    },
+    floatingPillLabel: {
+      color: theme.textPrimary,
+    },
+    floatingPillText: {
+      color: theme.textSecondary,
+    },
+  });
+}

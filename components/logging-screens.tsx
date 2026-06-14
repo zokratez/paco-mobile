@@ -1,8 +1,8 @@
 import React, { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { COLORS } from "../constants/theme";
+import { PACO_TODAY_THEMES } from "../constants/theme";
 import { nowDateTimeInput, parseDateInput, parseDateTimeInput, todayDateInput } from "../lib/datetime";
 import {
   type DoseFrequency,
@@ -19,7 +19,11 @@ import {
   logWeight,
 } from "../lib/logging";
 import { optionalText, parseOptionalNumber, parseRequiredNumber } from "../lib/numbers";
+import { Tile } from "./glass-primitives";
 import { Field, Message, OptionChips, SubmitButton } from "./native-form";
+
+type LogTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type LogStyles = ReturnType<typeof createLogStyles>;
 
 type LogScreenProps = {
   onSaved: () => void;
@@ -330,12 +334,19 @@ function LogScreen({
   subtitle: string;
   children: React.ReactNode;
 }) {
+  const colorScheme = useColorScheme();
+  const theme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const themeStyles = React.useMemo(() => createLogStyles(theme), [theme]);
+
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.kicker}>LOG</Text>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.subtitle}>{subtitle}</Text>
-      <View style={styles.card}>{children}</View>
+      <Text style={[styles.kicker, themeStyles.kicker]}>LOG</Text>
+      <Text style={[styles.title, themeStyles.title]}>{title}</Text>
+      <Text style={[styles.subtitle, themeStyles.subtitle]}>{subtitle}</Text>
+      <Tile style={[styles.card, themeStyles.card]} theme={theme}>
+        {children}
+      </Tile>
     </ScrollView>
   );
 }
@@ -345,30 +356,44 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
   },
   kicker: {
-    color: COLORS.brass,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 4,
     marginBottom: 10,
   },
   title: {
-    color: COLORS.text,
     fontSize: 34,
     fontWeight: "800",
     letterSpacing: -1,
   },
   subtitle: {
-    color: COLORS.textMuted,
+    fontFamily: "Iowan Old Style",
     fontSize: 15,
     lineHeight: 22,
     marginTop: 8,
   },
   card: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: 24,
     borderWidth: 1,
     marginTop: 18,
     padding: 16,
   },
 });
+
+function createLogStyles(theme: LogTheme) {
+  return StyleSheet.create({
+    kicker: {
+      color: theme.voice,
+    },
+    title: {
+      color: theme.textPrimary,
+    },
+    subtitle: {
+      color: theme.voice,
+    },
+    card: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+  });
+}

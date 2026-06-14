@@ -1,12 +1,11 @@
 import React from "react";
-import { Modal, Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { Modal, StyleSheet, Text, useColorScheme, View } from "react-native";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
+import { currentPacoLocale } from "../lib/paco-compliance";
+import { AlivePressable } from "./alive-pressable";
 
-function currentPacoLocale(): "es" | "en" {
-  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
-  return locale.toLowerCase().startsWith("en") ? "en" : "es";
-}
+type AccountDeleteTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
 
 function deleteAccountCopy(locale: "es" | "en") {
   if (locale === "en") {
@@ -48,10 +47,9 @@ export function AccountDeleteModal({
   visible: boolean;
 }) {
   const colorScheme = useColorScheme();
-  const stylesForTheme = React.useMemo(
-    () => createAccountDeleteStyles(colorScheme === "light"),
-    [colorScheme],
-  );
+  const theme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const stylesForTheme = React.useMemo(() => createAccountDeleteStyles(theme), [theme]);
   const copy = deleteAccountCopy(currentPacoLocale());
 
   return (
@@ -77,31 +75,24 @@ export function AccountDeleteModal({
           )}
 
           <View style={styles.actions}>
-            <Pressable
+            <AlivePressable
               disabled={isDeleting}
               onPress={onCancel}
-              style={({ pressed }) => [
-                styles.button,
-                stylesForTheme.cancelButton,
-                pressed && !isDeleting && styles.pressed,
-              ]}
+              overlayColor={theme.pressOverlay}
+              style={[styles.button, stylesForTheme.cancelButton]}
             >
               <Text style={[styles.buttonText, stylesForTheme.cancelText]}>{copy.cancel}</Text>
-            </Pressable>
-            <Pressable
+            </AlivePressable>
+            <AlivePressable
               disabled={isDeleting}
               onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.button,
-                stylesForTheme.deleteButton,
-                isDeleting && styles.disabled,
-                pressed && !isDeleting && styles.pressed,
-              ]}
+              overlayColor={theme.pressOverlay}
+              style={[styles.button, stylesForTheme.deleteButton, isDeleting && styles.disabled]}
             >
               <Text style={[styles.buttonText, stylesForTheme.deleteText]}>
                 {isDeleting ? copy.deleting : copy.confirm}
               </Text>
-            </Pressable>
+            </AlivePressable>
           </View>
         </View>
       </View>
@@ -176,52 +167,52 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.72,
   },
-  pressed: {
-    opacity: 0.78,
-  },
 });
 
-function createAccountDeleteStyles(isLight: boolean) {
+function createAccountDeleteStyles(theme: AccountDeleteTheme) {
   return StyleSheet.create({
     overlay: {
-      backgroundColor: isLight ? "rgba(45, 32, 25, 0.28)" : "rgba(0, 0, 0, 0.78)",
+      backgroundColor:
+        theme === PACO_TODAY_THEMES.light
+          ? "rgba(45, 32, 25, 0.28)"
+          : "rgba(0, 0, 0, 0.78)",
     },
     card: {
-      backgroundColor: COLORS.panel,
-      borderColor: COLORS.border,
+      backgroundColor: theme.surface,
+      borderColor: theme.borderStrong,
     },
     eyebrow: {
-      color: COLORS.danger,
+      color: theme.danger,
     },
     title: {
-      color: COLORS.text,
+      color: theme.textPrimary,
     },
     body: {
-      color: COLORS.textMuted,
+      color: theme.textSecondary,
     },
     errorBox: {
-      backgroundColor: COLORS.panelStrong,
-      borderColor: COLORS.danger,
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.danger,
     },
     errorTitle: {
-      color: COLORS.danger,
+      color: theme.danger,
     },
     errorBody: {
-      color: COLORS.textMuted,
+      color: theme.textSecondary,
     },
     cancelButton: {
-      backgroundColor: COLORS.panelStrong,
-      borderColor: COLORS.border,
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
     },
     cancelText: {
-      color: COLORS.text,
+      color: theme.textPrimary,
     },
     deleteButton: {
-      backgroundColor: COLORS.panelStrong,
-      borderColor: COLORS.danger,
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.danger,
     },
     deleteText: {
-      color: COLORS.danger,
+      color: theme.danger,
     },
   });
 }

@@ -9,16 +9,16 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import {
   assertCanUseFreeFoodScan,
@@ -32,6 +32,10 @@ import {
 } from "../lib/food-scanner";
 import { logFood, type MealType } from "../lib/logging";
 import { getSupabase } from "../lib/supabase";
+import { AlivePressable } from "./alive-pressable";
+
+type ScannerTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type ScannerStyles = ReturnType<typeof createScannerStyles>;
 
 const ACTIVE_TIERS = new Set(["pro", "trialing", "past_due_grace"]);
 
@@ -205,6 +209,10 @@ function resultFromNutritionFood(food: NutritionFood): FoodVisionResult {
 }
 
 export function FoodScannerScreen() {
+  const colorScheme = useColorScheme();
+  const theme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const themeStyles = useMemo(() => createScannerStyles(theme), [theme]);
   const cameraRef = useRef<CameraView | null>(null);
   const { user } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
@@ -511,40 +519,50 @@ export function FoodScannerScreen() {
 
   if (!permission) {
     return (
-      <View style={styles.centerCard}>
-        <ActivityIndicator color={COLORS.brass} />
-        <Text style={styles.muted}>Preparando cámara...</Text>
+      <View style={[styles.centerCard, themeStyles.centerCard]}>
+        <ActivityIndicator color={theme.voice} />
+        <Text style={[styles.muted, themeStyles.muted]}>Preparando cámara...</Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View style={styles.centerCard}>
-        <Text style={styles.kicker}>SCANNER</Text>
-        <Text style={styles.title}>Activa la cámara</Text>
-        <Text style={styles.muted}>
+      <View style={[styles.centerCard, themeStyles.centerCard]}>
+        <Text style={[styles.kicker, themeStyles.kicker]}>SCANNER</Text>
+        <Text style={[styles.title, themeStyles.title]}>Activa la cámara</Text>
+        <Text style={[styles.muted, themeStyles.muted]}>
           PACO necesita la cámara para estimar macros desde una foto. Todavía
           revisarás el resultado antes de guardar.
         </Text>
-        <Pressable onPress={requestPermission} style={styles.primaryButton}>
-          <Text style={styles.primaryText}>Permitir cámara</Text>
-        </Pressable>
+        <AlivePressable
+          onPress={requestPermission}
+          overlayColor={theme.pressOverlay}
+          style={[styles.primaryButton, themeStyles.primaryButton]}
+        >
+          <Text style={[styles.primaryText, themeStyles.primaryText]}>Permitir cámara</Text>
+        </AlivePressable>
       </View>
     );
   }
 
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
-      <Text style={styles.kicker}>CAL AI PASS</Text>
-      <Text style={styles.title}>Escanea comida</Text>
-      <Text style={styles.subtitle}>
+      <Text style={[styles.kicker, themeStyles.kicker]}>CAL AI PASS</Text>
+      <Text style={[styles.title, themeStyles.title]}>Escanea comida</Text>
+      <Text style={[styles.subtitle, themeStyles.subtitle]}>
         Captura una comida o escanea un código. Barcode usa USDA: dato
         verificado cuando existe etiqueta; foto usa estimación.
       </Text>
 
       <View style={styles.modeRow}>
-        <ModeButton active={mode === "photo"} label="Foto" onPress={() => setMode("photo")} />
+        <ModeButton
+          active={mode === "photo"}
+          label="Foto"
+          onPress={() => setMode("photo")}
+          overlayColor={theme.pressOverlay}
+          themeStyles={themeStyles}
+        />
         <ModeButton
           active={mode === "barcode"}
           label="Barcode"
@@ -552,10 +570,12 @@ export function FoodScannerScreen() {
             setMode("barcode");
             setLastBarcode(null);
           }}
+          overlayColor={theme.pressOverlay}
+          themeStyles={themeStyles}
         />
       </View>
 
-      <View style={styles.cameraCard}>
+      <View style={[styles.cameraCard, themeStyles.cameraCard]}>
         {mode === "photo" && scanImage ? (
           <Image
             resizeMode="cover"
@@ -577,41 +597,57 @@ export function FoodScannerScreen() {
 
       {mode === "photo" ? (
         <View style={styles.actionRow}>
-          <Pressable
-            disabled={isAnalyzing || !canAnalyze}
-            onPress={captureAndAnalyze}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              styles.actionButton,
-              pressed && styles.pressed,
-              (isAnalyzing || !canAnalyze) && styles.disabled,
-            ]}
-          >
-            {isAnalyzing ? (
-              <ActivityIndicator color={COLORS.bg} />
-            ) : (
-              <Text style={styles.primaryText}>Tomar foto y analizar</Text>
-            )}
-          </Pressable>
-          <Pressable
-            disabled={isAnalyzing || !canAnalyze}
-            onPress={chooseFromGalleryAndAnalyze}
-            style={({ pressed }) => [
-              styles.galleryButton,
-              styles.actionButton,
-              pressed && styles.pressed,
-              (isAnalyzing || !canAnalyze) && styles.disabled,
-            ]}
-          >
-            <Text style={styles.galleryText}>Elegir de la galería</Text>
-          </Pressable>
+          <View style={styles.actionSlot}>
+            <AlivePressable
+              disabled={isAnalyzing || !canAnalyze}
+              onPress={captureAndAnalyze}
+              overlayColor={theme.pressOverlay}
+              style={[
+                styles.primaryButton,
+                styles.actionButton,
+                themeStyles.primaryButton,
+                (isAnalyzing || !canAnalyze) && styles.disabled,
+              ]}
+            >
+              {isAnalyzing ? (
+                <ActivityIndicator color={theme.background} />
+              ) : (
+                <Text
+                  numberOfLines={2}
+                  style={[styles.primaryText, themeStyles.primaryText]}
+                >
+                  Tomar foto y analizar
+                </Text>
+              )}
+            </AlivePressable>
+          </View>
+          <View style={styles.actionSlot}>
+            <AlivePressable
+              disabled={isAnalyzing || !canAnalyze}
+              onPress={chooseFromGalleryAndAnalyze}
+              overlayColor={theme.pressOverlay}
+              style={[
+                styles.galleryButton,
+                styles.actionButton,
+                themeStyles.galleryButton,
+                (isAnalyzing || !canAnalyze) && styles.disabled,
+              ]}
+            >
+              <Text
+                numberOfLines={2}
+                style={[styles.galleryText, themeStyles.galleryText]}
+              >
+                Elegir de la galería
+              </Text>
+            </AlivePressable>
+          </View>
         </View>
       ) : (
-        <View style={styles.scanHintCard}>
+        <View style={[styles.scanHintCard, themeStyles.scanHintCard]}>
           {isLookingUpBarcode ? (
-            <ActivityIndicator color={COLORS.brass} />
+            <ActivityIndicator color={theme.voice} />
           ) : (
-            <Text style={styles.scanHint}>
+            <Text style={[styles.scanHint, themeStyles.scanHint]}>
               Apunta al barcode. Si USDA lo reconoce, PACO usa macros
               verificados de la etiqueta.
             </Text>
@@ -620,28 +656,29 @@ export function FoodScannerScreen() {
       )}
 
       {mode === "barcode" && lastBarcode && (
-        <Pressable
+        <AlivePressable
           onPress={() => {
             setLastBarcode(null);
             setMessage(null);
           }}
-          style={styles.secondaryButton}
+          overlayColor={theme.pressOverlay}
+          style={[styles.secondaryButton, themeStyles.secondaryButton]}
         >
-          <Text style={styles.secondaryText}>Escanear otro código</Text>
-        </Pressable>
+          <Text style={[styles.secondaryText, themeStyles.secondaryText]}>Escanear otro código</Text>
+        </AlivePressable>
       )}
       {accessQuery.data && !accessQuery.data.isPro && (
-        <Text style={styles.limitText}>
+        <Text style={[styles.limitText, themeStyles.limitText]}>
           Gratis: {accessQuery.data.usedToday}/5 escaneos usados hoy.
         </Text>
       )}
 
       {provider instanceof Error && (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>
+        <View style={[styles.errorCard, themeStyles.errorCard]}>
+          <Text style={[styles.errorText, themeStyles.errorText]}>
             Scanner no configurado: {provider.message}
           </Text>
-          <Text style={styles.errorHint}>
+          <Text style={[styles.errorHint, themeStyles.errorHint]}>
             Para pruebas locales agrega EXPO_PUBLIC_OPENAI_API_KEY. Antes de
             producción, moveremos el secreto a un endpoint con límite de gasto.
           </Text>
@@ -649,72 +686,75 @@ export function FoodScannerScreen() {
       )}
 
       {message && (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{message}</Text>
+        <View style={[styles.errorCard, themeStyles.errorCard]}>
+          <Text style={[styles.errorText, themeStyles.errorText]}>{message}</Text>
         </View>
       )}
 
       {!result && recentsQuery.data && recentsQuery.data.length > 0 && (
-        <View style={styles.recentsCard}>
-          <Text style={styles.correctionTitle}>Comidas recientes</Text>
-          <Text style={styles.reviewNote}>
+        <View style={[styles.recentsCard, themeStyles.recentsCard]}>
+          <Text style={[styles.correctionTitle, themeStyles.correctionTitle]}>Comidas recientes</Text>
+          <Text style={[styles.reviewNote, themeStyles.reviewNote]}>
             Sin modelo, sin costo: repite una comida ya guardada con un toque.
           </Text>
           {recentsQuery.data.map((meal) => (
-            <View key={meal.id} style={styles.recentRow}>
+            <View key={meal.id} style={[styles.recentRow, themeStyles.recentRow]}>
               <View style={styles.recentCopy}>
-                <Text style={styles.foodName}>
+                <Text style={[styles.foodName, themeStyles.foodName]}>
                   ¿{meal.description?.slice(0, 72) || "Lo de siempre"}?
                 </Text>
-                <Text style={styles.foodMeta}>
+                <Text style={[styles.foodMeta, themeStyles.foodMeta]}>
                   {Math.round(Number(meal.calories_estimate) || 0)} kcal ·{" "}
                   {Math.round(Number(meal.protein_g) || 0)}p /{" "}
                   {Math.round(Number(meal.carbs_g) || 0)}c /{" "}
                   {Math.round(Number(meal.fat_g) || 0)}f
                 </Text>
               </View>
-              <Pressable
+              <AlivePressable
                 disabled={relogMutation.isPending}
                 onPress={() => relogMutation.mutate(meal)}
-                style={({ pressed }) => [
+                overlayColor={theme.pressOverlay}
+                style={[
                   styles.relogButton,
-                  pressed && styles.pressed,
+                  themeStyles.relogButton,
                   relogMutation.isPending && styles.disabled,
                 ]}
               >
-                <Text style={styles.relogText}>Registrar</Text>
-              </Pressable>
+                <Text style={[styles.relogText, themeStyles.relogText]}>Registrar</Text>
+              </AlivePressable>
             </View>
           ))}
         </View>
       )}
 
       {result && (
-        <View style={styles.resultCard}>
-          <Text style={styles.resultLabel}>
+        <View style={[styles.resultCard, themeStyles.resultCard]}>
+          <Text style={[styles.resultLabel, themeStyles.resultLabel]}>
             {result.sourceType === "verified" ? "Verificado" : "Estimado"}
           </Text>
-          <Text style={styles.calories}>{Math.round(result.calories)} kcal</Text>
+          <Text style={[styles.dishName, themeStyles.dishName]}>{resultDescription(result)}</Text>
+          <Text style={[styles.calories, themeStyles.calories]}>{Math.round(result.calories)} kcal</Text>
           {result.sourceType === "verified" && (
-            <Text style={styles.verifiedText}>
+            <Text style={[styles.verifiedText, themeStyles.verifiedText]}>
               USDA FoodData Central · macros desde etiqueta, no inventados por AI.
             </Text>
           )}
-          <Text style={styles.correctionTitle}>Corrige rápido</Text>
-          <Text style={styles.fieldLabel}>Tipo de comida</Text>
+          <Text style={[styles.correctionTitle, themeStyles.correctionTitle]}>Corrige rápido</Text>
+          <Text style={[styles.fieldLabel, themeStyles.fieldLabel]}>Tipo de comida</Text>
           <View style={styles.mealTypeRow}>
             {mealTypeOptions.map((option) => {
               const active = option.value === mealType;
               return (
-                <Pressable
+                <AlivePressable
                   key={option.value}
                   onPress={() => setMealType(option.value)}
-                  style={[styles.mealChip, active && styles.mealChipActive]}
+                  overlayColor={theme.pressOverlay}
+                  style={[styles.mealChip, themeStyles.mealChip, active && themeStyles.mealChipActive]}
                 >
-                  <Text style={[styles.mealText, active && styles.mealTextActive]}>
+                  <Text style={[styles.mealText, themeStyles.mealText, active && themeStyles.mealTextActive]}>
                     {option.label}
                   </Text>
-                </Pressable>
+                </AlivePressable>
               );
             })}
           </View>
@@ -722,15 +762,16 @@ export function FoodScannerScreen() {
             {portionOptions.map((option) => {
               const active = option.value === portionMultiplier;
               return (
-                <Pressable
+                <AlivePressable
                   key={option.value}
                   onPress={() => applyPortion(option.value)}
-                  style={[styles.portionChip, active && styles.portionChipActive]}
+                  overlayColor={theme.pressOverlay}
+                  style={[styles.portionChip, themeStyles.portionChip, active && themeStyles.portionChipActive]}
                 >
-                  <Text style={[styles.portionText, active && styles.portionTextActive]}>
+                  <Text style={[styles.portionText, themeStyles.portionText, active && themeStyles.portionTextActive]}>
                     {option.label}
                   </Text>
-                </Pressable>
+                </AlivePressable>
               );
             })}
           </View>
@@ -739,56 +780,72 @@ export function FoodScannerScreen() {
               label="Kcal"
               value={result.calories}
               onChange={(value) => updateMacro("calories", value)}
+              theme={theme}
+              themeStyles={themeStyles}
             />
             <MacroInput
               label="Proteína"
               value={result.protein}
               onChange={(value) => updateMacro("protein", value)}
+              theme={theme}
+              themeStyles={themeStyles}
             />
             <MacroInput
               label="Carbs"
               value={result.carbs}
               onChange={(value) => updateMacro("carbs", value)}
+              theme={theme}
+              themeStyles={themeStyles}
             />
             <MacroInput
               label="Grasa"
               value={result.fat}
               onChange={(value) => updateMacro("fat", value)}
+              theme={theme}
+              themeStyles={themeStyles}
             />
           </View>
           <View style={styles.macroGrid}>
-            <Macro label="Proteína" value={result.protein} unit="g" />
-            <Macro label="Carbs" value={result.carbs} unit="g" />
-            <Macro label="Grasa" value={result.fat} unit="g" />
-            <Macro label="Confianza" value={confidenceLabel(result.confidence)} />
+            <Macro label="Proteína" value={result.protein} unit="g" themeStyles={themeStyles} />
+            <Macro label="Carbs" value={result.carbs} unit="g" themeStyles={themeStyles} />
+            <Macro label="Grasa" value={result.fat} unit="g" themeStyles={themeStyles} />
+            <Macro label="Confianza" value={confidenceLabel(result.confidence)} themeStyles={themeStyles} />
           </View>
           {result.detectedFoods.length > 0 && (
             <View style={styles.foodList}>
               {result.detectedFoods.map((food, index) => (
-                <View key={`${food.name}-${index}`} style={styles.foodRow}>
+                <View key={`${food.name}-${index}`} style={[styles.foodRow, themeStyles.foodRow]}>
                   {swapIndex === index ? (
                     <View style={styles.swapEditor}>
                       <TextInput
                         autoFocus
                         onChangeText={setSwapName}
                         placeholder="Nombre correcto"
-                        placeholderTextColor="rgba(245,239,231,0.42)"
-                        style={styles.swapInput}
+                        placeholderTextColor={theme.textQuiet}
+                        style={[styles.swapInput, themeStyles.swapInput]}
                         value={swapName}
                       />
-                      <Pressable onPress={applySwap} style={styles.swapApply}>
-                        <Text style={styles.swapApplyText}>Aplicar</Text>
-                      </Pressable>
+                      <AlivePressable
+                        onPress={applySwap}
+                        overlayColor={theme.pressOverlay}
+                        style={[styles.swapApply, themeStyles.swapApply]}
+                      >
+                        <Text style={[styles.swapApplyText, themeStyles.swapApplyText]}>Aplicar</Text>
+                      </AlivePressable>
                     </View>
                   ) : (
                     <>
                       <View style={styles.foodHeader}>
-                        <Text style={styles.foodName}>{food.name}</Text>
-                        <Pressable onPress={() => startSwap(index, food.name)}>
-                          <Text style={styles.swapText}>Cambiar</Text>
-                        </Pressable>
+                        <Text style={[styles.foodName, themeStyles.foodName]}>{food.name}</Text>
+                        <AlivePressable
+                          onPress={() => startSwap(index, food.name)}
+                          overlayColor={theme.pressOverlay}
+                          style={styles.inlineAction}
+                        >
+                          <Text style={[styles.swapText, themeStyles.swapText]}>Cambiar</Text>
+                        </AlivePressable>
                       </View>
-                      <Text style={styles.foodMeta}>
+                      <Text style={[styles.foodMeta, themeStyles.foodMeta]}>
                         {Math.round(food.calories)} kcal · {Math.round(food.protein)}p /{" "}
                         {Math.round(food.carbs)}c / {Math.round(food.fat)}f
                       </Text>
@@ -798,26 +855,27 @@ export function FoodScannerScreen() {
               ))}
             </View>
           )}
-          <Text style={styles.reviewNote}>
+          <Text style={[styles.reviewNote, themeStyles.reviewNote]}>
             {result.sourceType === "verified"
               ? "Dato verificado por etiqueta. Aún puedes ajustar porción o corregir si el producto no coincide."
               : "Esto es una estimación. Corrige porción, alimento o macros antes de guardar."}
           </Text>
-          <Pressable
+          <AlivePressable
             disabled={saveMutation.isPending}
             onPress={() => saveMutation.mutate()}
-            style={({ pressed }) => [
+            overlayColor={theme.pressOverlay}
+            style={[
               styles.saveButton,
-              pressed && styles.pressed,
+              themeStyles.saveButton,
               saveMutation.isPending && styles.disabled,
             ]}
           >
             {saveMutation.isPending ? (
-              <ActivityIndicator color={COLORS.bg} />
+              <ActivityIndicator color={theme.background} />
             ) : (
-              <Text style={styles.saveText}>Guardar comida corregida</Text>
+              <Text style={[styles.saveText, themeStyles.saveText]}>Guardar comida corregida</Text>
             )}
-          </Pressable>
+          </AlivePressable>
         </View>
       )}
     </ScrollView>
@@ -828,17 +886,27 @@ function ModeButton({
   active,
   label,
   onPress,
+  overlayColor,
+  themeStyles,
 }: {
   active: boolean;
   label: string;
   onPress: () => void;
+  overlayColor: string;
+  themeStyles: ScannerStyles;
 }) {
   return (
-    <Pressable onPress={onPress} style={[styles.modeButton, active && styles.modeButtonActive]}>
-      <Text style={[styles.modeButtonText, active && styles.modeButtonTextActive]}>
-        {label}
-      </Text>
-    </Pressable>
+    <View style={styles.modeButtonSlot}>
+      <AlivePressable
+        onPress={onPress}
+        overlayColor={overlayColor}
+        style={[styles.modeButton, themeStyles.modeButton, active && themeStyles.modeButtonActive]}
+      >
+        <Text style={[styles.modeButtonText, themeStyles.modeButtonText, active && themeStyles.modeButtonTextActive]}>
+          {label}
+        </Text>
+      </AlivePressable>
+    </View>
   );
 }
 
@@ -846,20 +914,24 @@ function MacroInput({
   label,
   value,
   onChange,
+  theme,
+  themeStyles,
 }: {
   label: string;
   value: number;
   onChange: (value: string) => void;
+  theme: ScannerTheme;
+  themeStyles: ScannerStyles;
 }) {
   return (
     <View style={styles.editField}>
-      <Text style={styles.editLabel}>{label}</Text>
+      <Text style={[styles.editLabel, themeStyles.editLabel]}>{label}</Text>
       <TextInput
         keyboardType="decimal-pad"
         onChangeText={onChange}
         placeholder="0"
-        placeholderTextColor="rgba(245,239,231,0.42)"
-        style={styles.editInput}
+        placeholderTextColor={theme.textQuiet}
+        style={[styles.editInput, themeStyles.editInput]}
         value={String(Math.round(value))}
       />
     </View>
@@ -868,17 +940,19 @@ function MacroInput({
 
 function Macro({
   label,
+  themeStyles,
   value,
   unit,
 }: {
   label: string;
+  themeStyles: ScannerStyles;
   value: number | string;
   unit?: string;
 }) {
   return (
-    <View style={styles.macro}>
-      <Text style={styles.macroLabel}>{label}</Text>
-      <Text style={styles.macroValue}>
+    <View style={[styles.macro, themeStyles.macro]}>
+      <Text style={[styles.macroLabel, themeStyles.macroLabel]}>{label}</Text>
+      <Text style={[styles.macroValue, themeStyles.macroValue]}>
         {typeof value === "number" ? Math.round(value) : value}
         {unit ? ` ${unit}` : ""}
       </Text>
@@ -891,35 +965,29 @@ const styles = StyleSheet.create({
     paddingBottom: 120,
   },
   centerCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     gap: 14,
     padding: 20,
   },
   kicker: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 4,
     marginBottom: 10,
   },
   title: {
-    color: COLORS.text,
     fontSize: 34,
     fontWeight: "900",
     letterSpacing: -1,
   },
   subtitle: {
-    color: COLORS.textMuted,
     fontSize: 15,
     lineHeight: 22,
     marginBottom: 18,
     marginTop: 10,
   },
   muted: {
-    color: COLORS.textMuted,
     fontSize: 15,
     lineHeight: 22,
   },
@@ -928,29 +996,25 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
+  modeButtonSlot: {
+    flex: 1,
+    minWidth: 0,
+  },
   modeButton: {
     alignItems: "center",
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    flex: 1,
+    minHeight: 48,
+    justifyContent: "center",
     paddingVertical: 11,
-  },
-  modeButtonActive: {
-    backgroundColor: COLORS.brass,
-    borderColor: COLORS.brass,
+    width: "100%",
   },
   modeButtonText: {
-    color: COLORS.text,
     fontSize: 13,
     fontWeight: "900",
-  },
-  modeButtonTextActive: {
-    color: COLORS.bg,
+    textAlign: "center",
   },
   cameraCard: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     height: 260,
@@ -962,52 +1026,53 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
+    borderWidth: 1,
     justifyContent: "center",
     minHeight: 54,
     paddingHorizontal: 18,
   },
   primaryText: {
-    color: COLORS.bg,
     fontSize: 15,
     fontWeight: "900",
+    lineHeight: 19,
     textAlign: "center",
   },
   actionRow: {
     flexDirection: "row",
     gap: 10,
+    width: "100%",
+  },
+  actionSlot: {
+    flex: 1,
+    minWidth: 0,
   },
   actionButton: {
-    flex: 1,
-    minHeight: 54,
+    minHeight: 58,
+    paddingHorizontal: 10,
+    width: "100%",
   },
   galleryButton: {
     alignItems: "center",
-    borderColor: COLORS.brass,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     justifyContent: "center",
-    paddingHorizontal: 14,
   },
   galleryText: {
-    color: COLORS.brass,
     fontSize: 14,
     fontWeight: "900",
+    lineHeight: 18,
     textAlign: "center",
   },
   scanHintCard: {
     alignItems: "center",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 54,
+    minHeight: 58,
     paddingHorizontal: 16,
   },
   scanHint: {
-    color: COLORS.textMuted,
     fontSize: 13,
     fontWeight: "700",
     lineHeight: 18,
@@ -1015,60 +1080,47 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     alignItems: "center",
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 10,
+    minHeight: 52,
+    justifyContent: "center",
     paddingVertical: 13,
   },
   secondaryText: {
-    color: COLORS.text,
     fontSize: 13,
     fontWeight: "900",
-  },
-  pressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.99 }],
   },
   disabled: {
     opacity: 0.48,
   },
   limitText: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
     marginTop: 10,
   },
   errorCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.danger,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     marginTop: 16,
     padding: 16,
   },
   errorText: {
-    color: COLORS.danger,
     fontSize: 14,
     fontWeight: "800",
   },
   errorHint: {
-    color: COLORS.textMuted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 8,
   },
   resultCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     marginTop: 18,
     padding: 18,
   },
   recentsCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.card,
     borderWidth: 1,
     gap: 12,
@@ -1077,7 +1129,6 @@ const styles = StyleSheet.create({
   },
   recentRow: {
     alignItems: "center",
-    borderTopColor: COLORS.border,
     borderTopWidth: 1,
     flexDirection: "row",
     gap: 12,
@@ -1086,44 +1137,47 @@ const styles = StyleSheet.create({
   recentCopy: {
     flex: 1,
     gap: 4,
+    minWidth: 0,
   },
   relogButton: {
     alignItems: "center",
-    borderColor: COLORS.brass,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 38,
+    minHeight: 44,
+    minWidth: 96,
     paddingHorizontal: 12,
   },
   relogText: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
   },
   resultLabel: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 2,
     textTransform: "uppercase",
   },
+  dishName: {
+    fontFamily: "Iowan Old Style",
+    fontSize: 24,
+    lineHeight: 30,
+    marginTop: 10,
+  },
   calories: {
-    color: COLORS.text,
+    fontFamily: "Courier",
     fontSize: 42,
     fontWeight: "900",
     letterSpacing: -1.6,
     marginTop: 8,
   },
   verifiedText: {
-    color: COLORS.success,
     fontSize: 13,
     fontWeight: "800",
     lineHeight: 18,
     marginTop: 8,
   },
   correctionTitle: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 1.8,
@@ -1131,7 +1185,6 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   fieldLabel: {
-    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: "900",
     letterSpacing: 1.4,
@@ -1145,23 +1198,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   mealChip: {
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
-  mealChipActive: {
-    backgroundColor: COLORS.brass,
-    borderColor: COLORS.brass,
-  },
   mealText: {
-    color: COLORS.text,
     fontSize: 12,
     fontWeight: "900",
-  },
-  mealTextActive: {
-    color: COLORS.bg,
   },
   portionRow: {
     flexDirection: "row",
@@ -1170,23 +1216,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   portionChip: {
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  portionChipActive: {
-    backgroundColor: COLORS.brass,
-    borderColor: COLORS.brass,
-  },
   portionText: {
-    color: COLORS.text,
     fontSize: 12,
     fontWeight: "900",
-  },
-  portionTextActive: {
-    color: COLORS.bg,
   },
   editGrid: {
     flexDirection: "row",
@@ -1199,18 +1238,15 @@ const styles = StyleSheet.create({
     width: "48%",
   },
   editLabel: {
-    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.2,
     textTransform: "uppercase",
   },
   editInput: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: 14,
     borderWidth: 1,
-    color: COLORS.text,
+    fontFamily: "Courier",
     fontSize: 16,
     fontWeight: "800",
     paddingHorizontal: 12,
@@ -1223,22 +1259,19 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   macro: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: 18,
     borderWidth: 1,
     padding: 12,
     width: "48%",
   },
   macroLabel: {
-    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1.2,
     textTransform: "uppercase",
   },
   macroValue: {
-    color: COLORS.text,
+    fontFamily: "Courier",
     fontSize: 20,
     fontWeight: "900",
     marginTop: 8,
@@ -1248,7 +1281,6 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   foodRow: {
-    borderTopColor: COLORS.border,
     borderTopWidth: 1,
     paddingTop: 10,
   },
@@ -1259,30 +1291,35 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   foodName: {
-    color: COLORS.text,
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: "800",
+    minWidth: 0,
   },
   foodMeta: {
-    color: COLORS.textMuted,
+    fontFamily: "Courier",
     fontSize: 13,
     marginTop: 4,
   },
   swapText: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
+  },
+  inlineAction: {
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 0,
+    minHeight: 36,
+    justifyContent: "center",
   },
   swapEditor: {
     flexDirection: "row",
     gap: 8,
   },
   swapInput: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: 14,
     borderWidth: 1,
-    color: COLORS.text,
     flex: 1,
     fontSize: 15,
     paddingHorizontal: 12,
@@ -1290,33 +1327,226 @@ const styles = StyleSheet.create({
   },
   swapApply: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
     borderRadius: 14,
+    borderWidth: 1,
     justifyContent: "center",
     paddingHorizontal: 12,
   },
   swapApplyText: {
-    color: COLORS.bg,
     fontSize: 12,
     fontWeight: "900",
   },
   reviewNote: {
-    color: COLORS.textMuted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 16,
   },
   saveButton: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
+    borderWidth: 1,
     justifyContent: "center",
     marginTop: 18,
     minHeight: 52,
   },
   saveText: {
-    color: COLORS.bg,
     fontSize: 15,
     fontWeight: "900",
   },
 });
+
+function createScannerStyles(theme: ScannerTheme) {
+  return StyleSheet.create({
+    centerCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    kicker: {
+      color: theme.voice,
+    },
+    title: {
+      color: theme.textPrimary,
+    },
+    subtitle: {
+      color: theme.textQuiet,
+    },
+    muted: {
+      color: theme.textQuiet,
+    },
+    modeButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    modeButtonActive: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    modeButtonText: {
+      color: theme.textSecondary,
+    },
+    modeButtonTextActive: {
+      color: theme.textPrimary,
+    },
+    cameraCard: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.border,
+    },
+    primaryButton: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    primaryText: {
+      color: theme.textPrimary,
+    },
+    galleryButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    galleryText: {
+      color: theme.textPrimary,
+    },
+    scanHintCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    scanHint: {
+      color: theme.textQuiet,
+    },
+    secondaryButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    secondaryText: {
+      color: theme.textPrimary,
+    },
+    limitText: {
+      color: theme.textQuiet,
+    },
+    errorCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.danger,
+    },
+    errorText: {
+      color: theme.danger,
+    },
+    errorHint: {
+      color: theme.textQuiet,
+    },
+    resultCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    recentsCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    recentRow: {
+      borderTopColor: theme.border,
+    },
+    relogButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    relogText: {
+      color: theme.textPrimary,
+    },
+    resultLabel: {
+      color: theme.textQuiet,
+    },
+    dishName: {
+      color: theme.voice,
+    },
+    calories: {
+      color: theme.textPrimary,
+    },
+    verifiedText: {
+      color: theme.voice,
+    },
+    correctionTitle: {
+      color: theme.voice,
+    },
+    fieldLabel: {
+      color: theme.textQuiet,
+    },
+    mealChip: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    mealChipActive: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    mealText: {
+      color: theme.textSecondary,
+    },
+    mealTextActive: {
+      color: theme.textPrimary,
+    },
+    portionChip: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    portionChipActive: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    portionText: {
+      color: theme.textSecondary,
+    },
+    portionTextActive: {
+      color: theme.textPrimary,
+    },
+    editLabel: {
+      color: theme.textQuiet,
+    },
+    editInput: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.border,
+      color: theme.textPrimary,
+    },
+    macro: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.border,
+    },
+    macroLabel: {
+      color: theme.textQuiet,
+    },
+    macroValue: {
+      color: theme.textPrimary,
+    },
+    foodRow: {
+      borderTopColor: theme.border,
+    },
+    foodName: {
+      color: theme.textPrimary,
+    },
+    foodMeta: {
+      color: theme.textQuiet,
+    },
+    swapText: {
+      color: theme.voice,
+    },
+    swapInput: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.border,
+      color: theme.textPrimary,
+    },
+    swapApply: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    swapApplyText: {
+      color: theme.textPrimary,
+    },
+    reviewNote: {
+      color: theme.textQuiet,
+    },
+    saveButton: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    saveText: {
+      color: theme.textPrimary,
+    },
+  });
+}

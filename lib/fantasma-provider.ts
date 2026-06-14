@@ -1,6 +1,6 @@
 import type { UserContextData } from "../contexts/user-context";
-import type { MealType } from "./logging";
 import { PACO_API_BASE_URL } from "./api-config";
+import type { MealType } from "./logging";
 import { getSupabase } from "./supabase";
 
 export type FantasmaProposedAction =

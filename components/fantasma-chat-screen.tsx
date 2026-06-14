@@ -4,16 +4,16 @@ import {
   KeyboardAvoidingView,
   type LayoutChangeEvent,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollView as ScrollViewType,
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { type UserContextData, useSharedUserContext } from "../contexts/user-context";
 import {
   activeFantasmaProvider,
@@ -23,6 +23,11 @@ import {
 } from "../lib/fantasma-provider";
 import { speakFantasmaReply, stopFantasmaTts } from "../lib/fantasma-tts";
 import { logFood, logWater, logWeight } from "../lib/logging";
+import { pacoAiDisclaimerLine } from "../lib/paco-compliance";
+import { AlivePressable } from "./alive-pressable";
+
+type ChatTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type ChatStyles = ReturnType<typeof createChatStyles>;
 
 function currentLocale(): "es" | "en" {
   const locale = Intl.DateTimeFormat().resolvedOptions().locale;
@@ -87,6 +92,10 @@ export function FantasmaChatScreen({
   observation: string;
   onBack: () => void;
 }) {
+  const colorScheme = useColorScheme();
+  const theme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const themeStyles = React.useMemo(() => createChatStyles(theme), [theme]);
   const sharedUserContext = useSharedUserContext();
   const scrollViewRef = useRef<ScrollViewType | null>(null);
   const messageLayoutsRef = useRef<Record<number, { height: number; y: number }>>({});
@@ -110,8 +119,8 @@ export function FantasmaChatScreen({
   const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
-  const expiredCopy = trialExpiredCopy("es");
   const locale = currentLocale();
+  const expiredCopy = trialExpiredCopy(locale);
   const voice = voiceCopy(locale);
 
   const scrollToLatest = () => {
@@ -275,41 +284,50 @@ export function FantasmaChatScreen({
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={18}
-      style={styles.wrap}
+      style={[styles.wrap, themeStyles.wrap]}
     >
       {hasConversation ? (
         <View style={styles.compactHeader}>
-          <Pressable onPress={onBack} style={styles.compactBackButton}>
-            <Text style={styles.backText}>Volver</Text>
-          </Pressable>
-          <Text style={styles.compactTitle}>EL FANTASMA</Text>
+          <AlivePressable
+            onPress={onBack}
+            overlayColor={theme.pressOverlay}
+            style={[styles.compactBackButton, themeStyles.compactBackButton]}
+          >
+            <Text style={[styles.backText, themeStyles.backText]}>Volver</Text>
+          </AlivePressable>
+          <Text style={[styles.compactTitle, themeStyles.compactTitle]}>EL FANTASMA</Text>
         </View>
       ) : (
         <>
-          <Pressable onPress={onBack} style={styles.backButton}>
-            <Text style={styles.backText}>Volver</Text>
-          </Pressable>
-          <Text style={styles.kicker}>EL FANTASMA</Text>
-          <Text style={styles.title}>Conversación</Text>
-          <Text style={styles.subtitle}>
+          <AlivePressable
+            onPress={onBack}
+            overlayColor={theme.pressOverlay}
+            style={[styles.backButton, themeStyles.backButton]}
+          >
+            <Text style={[styles.backText, themeStyles.backText]}>Volver</Text>
+          </AlivePressable>
+          <Text style={[styles.kicker, themeStyles.kicker]}>EL FANTASMA</Text>
+          <Text style={[styles.title, themeStyles.title]}>Conversación</Text>
+          <Text style={[styles.subtitle, themeStyles.subtitle]}>
             Recibe tu observación y el mapa actual como contexto inicial.
           </Text>
         </>
       )}
 
-      <Pressable
+      <AlivePressable
         onPress={() => setIsContextExpanded((current) => !current)}
-        style={styles.contextChip}
+        overlayColor={theme.pressOverlay}
+        style={[styles.contextChip, themeStyles.contextChip]}
       >
-        <Text style={styles.contextChipText}>
+        <Text style={[styles.contextChipText, themeStyles.contextChipText]}>
           Mapa: {contextSummary} {isContextExpanded ? "▴" : "▾"}
         </Text>
-      </Pressable>
+      </AlivePressable>
 
       {isContextExpanded && (
-        <View style={styles.contextCard}>
-          <Text style={styles.contextLabel}>Mapa cargado</Text>
-          <Text style={styles.contextText}>
+        <View style={[styles.contextCard, themeStyles.contextCard]}>
+          <Text style={[styles.contextLabel, themeStyles.contextLabel]}>Mapa cargado</Text>
+          <Text style={[styles.contextText, themeStyles.contextText]}>
             {Math.round(context.proteinG)} g proteína · {Math.round(context.waterMl)} ml agua ·{" "}
             {context.doseCountToday} dosis hoy · {context.streaks.loggingDays7}/7 días con señales
           </Text>
@@ -335,97 +353,116 @@ export function FantasmaChatScreen({
             <View
               style={[
                 styles.bubble,
-                message.role === "user" ? styles.userBubble : styles.assistantBubble,
+                message.role === "user"
+                  ? [styles.userBubble, themeStyles.userBubble]
+                  : [styles.assistantBubble, themeStyles.assistantBubble],
               ]}
             >
-              <Text style={styles.messageText}>{message.content}</Text>
+              <Text
+                style={[
+                  styles.messageText,
+                  message.role === "user"
+                    ? themeStyles.userMessageText
+                    : themeStyles.assistantMessageText,
+                ]}
+              >
+                {message.content}
+              </Text>
             </View>
 
             {message.role === "assistant" ? (
               <View style={styles.voiceRow}>
-                <Pressable
+                <AlivePressable
                   disabled={ttsLoadingIndex === index}
                   onPress={() => toggleVoice(message, index)}
-                  style={({ pressed }) => [
+                  overlayColor={theme.pressOverlay}
+                  style={[
                     styles.voiceButton,
-                    pressed && styles.pressed,
+                    themeStyles.voiceButton,
                     ttsPlayingIndex === index && styles.voiceButtonActive,
+                    ttsPlayingIndex === index && themeStyles.voiceButtonActive,
                     ttsLoadingIndex === index && styles.disabled,
                   ]}
                 >
                   {ttsLoadingIndex === index ? (
-                    <ActivityIndicator color={COLORS.brass} size="small" />
+                    <ActivityIndicator color={theme.voice} size="small" />
                   ) : (
-                    <Text style={styles.voiceButtonText}>
+                    <Text style={[styles.voiceButtonText, themeStyles.voiceButtonText]}>
                       {ttsPlayingIndex === index ? `■ ${voice.stop}` : `▶ ${voice.listen}`}
                     </Text>
                   )}
-                </Pressable>
+                </AlivePressable>
                 {ttsPlayingIndex === index && (
-                  <Text style={styles.voiceStatus}>{voice.playing}</Text>
+                  <Text style={[styles.voiceStatus, themeStyles.voiceStatus]}>{voice.playing}</Text>
                 )}
                 {ttsLoadingIndex === index && (
-                  <Text style={styles.voiceStatus}>{voice.loading}</Text>
+                  <Text style={[styles.voiceStatus, themeStyles.voiceStatus]}>{voice.loading}</Text>
                 )}
               </View>
             ) : null}
 
-            {ttsErrors[index] ? <Text style={styles.voiceError}>{ttsErrors[index]}</Text> : null}
+            {ttsErrors[index] ? (
+              <Text style={[styles.voiceError, themeStyles.voiceError]}>{ttsErrors[index]}</Text>
+            ) : null}
 
             {message.role === "assistant" && message.proposedAction ? (
-              <View style={styles.actionCard}>
-                <Text style={styles.actionText}>{actionPrompt(message.proposedAction)}</Text>
+              <View style={[styles.actionCard, themeStyles.actionCard]}>
+                <Text style={[styles.actionText, themeStyles.actionText]}>{actionPrompt(message.proposedAction)}</Text>
 
                 {(message.actionState === undefined || message.actionState === "pending") && (
                   <View style={styles.actionButtons}>
-                    <Pressable
+                    <AlivePressable
                       onPress={() => confirmProposedAction(message, index)}
-                      style={({ pressed }) => [styles.actionPrimary, pressed && styles.pressed]}
+                      overlayColor={theme.pressOverlay}
+                      style={[styles.actionPrimary, themeStyles.actionPrimary]}
                     >
-                      <Text style={styles.actionPrimaryText}>Registrar</Text>
-                    </Pressable>
-                    <Pressable
+                      <Text style={[styles.actionPrimaryText, themeStyles.actionPrimaryText]}>Registrar</Text>
+                    </AlivePressable>
+                    <AlivePressable
                       onPress={() => updateMessageActionState(index, "dismissed")}
-                      style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
+                      overlayColor={theme.pressOverlay}
+                      style={[styles.actionSecondary, themeStyles.actionSecondary]}
                     >
-                      <Text style={styles.actionSecondaryText}>No</Text>
-                    </Pressable>
+                      <Text style={[styles.actionSecondaryText, themeStyles.actionSecondaryText]}>No</Text>
+                    </AlivePressable>
                   </View>
                 )}
 
                 {message.actionState === "logging" && (
                   <View style={styles.actionStatusRow}>
-                    <ActivityIndicator color={COLORS.brass} size="small" />
-                    <Text style={styles.actionStatus}>Registrando...</Text>
+                    <ActivityIndicator color={theme.voice} size="small" />
+                    <Text style={[styles.actionStatus, themeStyles.actionStatus]}>Registrando...</Text>
                   </View>
                 )}
 
                 {message.actionState === "logged" && (
-                  <Text style={styles.actionStatus}>Registrado.</Text>
+                  <Text style={[styles.actionStatus, themeStyles.actionStatus]}>Registrado.</Text>
                 )}
 
                 {message.actionState === "dismissed" && (
-                  <Text style={styles.actionStatus}>No registrado.</Text>
+                  <Text style={[styles.actionStatus, themeStyles.actionStatus]}>No registrado.</Text>
                 )}
 
                 {message.actionState === "error" && (
                   <>
-                    <Text style={styles.actionError}>
+                    <Text style={[styles.actionError, themeStyles.actionError]}>
                       {message.actionError ?? "No se pudo registrar. Inténtalo de nuevo."}
                     </Text>
                     <View style={styles.actionButtons}>
-                      <Pressable
+                      <AlivePressable
                         onPress={() => confirmProposedAction(message, index)}
-                        style={({ pressed }) => [styles.actionPrimary, pressed && styles.pressed]}
+                        overlayColor={theme.pressOverlay}
+                        style={[styles.actionPrimary, themeStyles.actionPrimary]}
                       >
-                        <Text style={styles.actionPrimaryText}>Reintentar</Text>
-                      </Pressable>
-                      <Pressable
+                        <Text style={[styles.actionPrimaryText, themeStyles.actionPrimaryText]}>Reintentar</Text>
+                      </AlivePressable>
+                      <AlivePressable
                         onPress={() => updateMessageActionState(index, "dismissed")}
-                        style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]}
+                        overlayColor={theme.pressOverlay}
+                        style={[styles.actionSecondary, themeStyles.actionSecondary]}
                       >
-                        <Text style={styles.actionSecondaryText}>No</Text>
-                      </Pressable>
+                        <Text style={[styles.actionSecondaryText, themeStyles.actionSecondaryText]}>No</Text>
+                      </AlivePressable>
                     </View>
                   </>
                 )}
@@ -436,45 +473,54 @@ export function FantasmaChatScreen({
       </ScrollView>
 
       {isTrialExpired ? (
-        <View style={styles.trialCard}>
-          <Text style={styles.trialTitle}>{expiredCopy.title}</Text>
-          <Text style={styles.trialBody}>{expiredCopy.body}</Text>
-          <Pressable onPress={() => setError(expiredCopy.placeholder)} style={styles.proButton}>
-            <Text style={styles.proButtonText}>{expiredCopy.action}</Text>
-          </Pressable>
+        <View style={[styles.trialCard, themeStyles.trialCard]}>
+          <Text style={[styles.trialTitle, themeStyles.trialTitle]}>{expiredCopy.title}</Text>
+          <Text style={[styles.trialBody, themeStyles.trialBody]}>{expiredCopy.body}</Text>
+          <AlivePressable
+            onPress={() => setError(expiredCopy.placeholder)}
+            overlayColor={theme.pressOverlay}
+            style={[styles.proButton, themeStyles.proButton]}
+          >
+            <Text style={[styles.proButtonText, themeStyles.proButtonText]}>{expiredCopy.action}</Text>
+          </AlivePressable>
         </View>
       ) : (
-        error && <Text style={styles.error}>{error}</Text>
+        error && <Text style={[styles.error, themeStyles.error]}>{error}</Text>
       )}
 
       {!isTrialExpired && trialMessagesRemaining !== null && (
-        <Text style={styles.trialRemaining}>{trialRemainingLine(trialMessagesRemaining)}</Text>
+        <Text style={[styles.trialRemaining, themeStyles.trialRemaining]}>{trialRemainingLine(trialMessagesRemaining)}</Text>
       )}
 
-      <View style={styles.composer}>
+      <Text style={[styles.disclaimer, themeStyles.disclaimer]}>
+        {pacoAiDisclaimerLine(locale)}
+      </Text>
+
+      <View style={[styles.composer, themeStyles.composer]}>
         <TextInput
           multiline
           onChangeText={setInput}
           placeholder="Habla con El Fantasma..."
-          placeholderTextColor="rgba(245,239,231,0.42)"
-          style={styles.input}
+          placeholderTextColor={theme.textQuiet}
+          style={[styles.input, themeStyles.input]}
           value={input}
         />
-        <Pressable
+        <AlivePressable
           disabled={isSending || !input.trim()}
           onPress={send}
-          style={({ pressed }) => [
+          overlayColor={theme.pressOverlay}
+          style={[
             styles.sendButton,
-            pressed && styles.pressed,
+            themeStyles.sendButton,
             (isSending || !input.trim()) && styles.disabled,
           ]}
         >
           {isSending ? (
-            <ActivityIndicator color={COLORS.bg} />
+            <ActivityIndicator color={theme.background} />
           ) : (
-            <Text style={styles.sendText}>Enviar</Text>
+            <Text style={[styles.sendText, themeStyles.sendText]}>Enviar</Text>
           )}
-        </Pressable>
+        </AlivePressable>
       </View>
     </KeyboardAvoidingView>
   );
@@ -486,7 +532,6 @@ const styles = StyleSheet.create({
   },
   backButton: {
     alignSelf: "flex-start",
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginBottom: 14,
@@ -494,7 +539,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   backText: {
-    color: COLORS.text,
     fontSize: 13,
     fontWeight: "800",
   },
@@ -505,41 +549,34 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   compactBackButton: {
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 7,
   },
   compactTitle: {
-    color: COLORS.brass,
     flex: 1,
     fontSize: 13,
     fontWeight: "900",
     letterSpacing: 3,
   },
   kicker: {
-    color: COLORS.brass,
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 4,
     marginBottom: 10,
   },
   title: {
-    color: COLORS.text,
     fontSize: 34,
     fontWeight: "800",
     letterSpacing: -1,
   },
   subtitle: {
-    color: COLORS.textMuted,
     fontSize: 15,
     lineHeight: 22,
     marginTop: 8,
   },
   contextCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: 20,
     borderWidth: 1,
     marginTop: 8,
@@ -547,8 +584,6 @@ const styles = StyleSheet.create({
   },
   contextChip: {
     alignSelf: "flex-start",
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 10,
@@ -556,19 +591,16 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   contextChipText: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
   },
   contextLabel: {
-    color: COLORS.brass,
     fontSize: 11,
     fontWeight: "900",
     letterSpacing: 1.6,
     textTransform: "uppercase",
   },
   contextText: {
-    color: COLORS.textMuted,
     fontSize: 13,
     lineHeight: 19,
     marginTop: 7,
@@ -585,7 +617,6 @@ const styles = StyleSheet.create({
     maxWidth: "82%",
   },
   bubble: {
-    borderColor: COLORS.border,
     borderRadius: 22,
     borderWidth: 1,
     padding: 14,
@@ -596,15 +627,9 @@ const styles = StyleSheet.create({
   userRow: {
     alignSelf: "flex-end",
   },
-  userBubble: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.brass,
-  },
-  assistantBubble: {
-    backgroundColor: COLORS.panel,
-  },
+  userBubble: {},
+  assistantBubble: {},
   messageText: {
-    color: COLORS.text,
     fontSize: 15,
     lineHeight: 22,
   },
@@ -616,35 +641,27 @@ const styles = StyleSheet.create({
   },
   voiceButton: {
     alignItems: "center",
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     minHeight: 30,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  voiceButtonActive: {
-    borderColor: COLORS.brass,
-  },
+  voiceButtonActive: {},
   voiceButtonText: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
   },
   voiceStatus: {
-    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: "700",
   },
   voiceError: {
-    color: COLORS.danger,
     fontSize: 12,
     lineHeight: 17,
     marginTop: 6,
   },
   actionCard: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: 18,
     borderWidth: 1,
     gap: 10,
@@ -652,7 +669,6 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   actionText: {
-    color: COLORS.text,
     fontSize: 13,
     fontWeight: "800",
     lineHeight: 18,
@@ -663,25 +679,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionPrimary: {
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
+    borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   actionPrimaryText: {
-    color: COLORS.bg,
     fontSize: 12,
     fontWeight: "900",
   },
   actionSecondary: {
-    borderColor: COLORS.border,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   actionSecondaryText: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "900",
   },
@@ -691,31 +704,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionStatus: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
   },
   actionError: {
-    color: COLORS.danger,
     fontSize: 12,
     fontWeight: "800",
     lineHeight: 17,
   },
   error: {
-    color: COLORS.danger,
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 10,
   },
   trialRemaining: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
     marginBottom: 8,
   },
+  disclaimer: {
+    fontSize: 11,
+    fontWeight: "800",
+    lineHeight: 16,
+    marginBottom: 8,
+    textAlign: "center",
+  },
   trialCard: {
-    backgroundColor: COLORS.panel,
-    borderColor: COLORS.brass,
     borderRadius: 20,
     borderWidth: 1,
     gap: 10,
@@ -723,67 +737,205 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   trialTitle: {
-    color: COLORS.brass,
     fontSize: 12,
     fontWeight: "900",
     letterSpacing: 1.4,
     textTransform: "uppercase",
   },
   trialBody: {
-    color: COLORS.text,
     fontSize: 14,
     lineHeight: 20,
   },
   proButton: {
     alignSelf: "flex-start",
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
+    borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
   proButtonText: {
-    color: COLORS.bg,
     fontSize: 13,
     fontWeight: "900",
   },
   composer: {
     alignItems: "flex-end",
+    borderRadius: 24,
+    borderWidth: 1,
     flexDirection: "row",
     gap: 10,
-    paddingTop: 10,
+    padding: 8,
   },
   input: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.input,
-    borderWidth: 1,
-    color: COLORS.text,
     flex: 1,
     fontSize: 16,
     maxHeight: 108,
     minHeight: 54,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     textAlignVertical: "top",
   },
   sendButton: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
     borderRadius: RADIUS.pill,
+    borderWidth: 1,
     justifyContent: "center",
     minHeight: 54,
     paddingHorizontal: 18,
   },
   sendText: {
-    color: COLORS.bg,
     fontSize: 15,
     fontWeight: "900",
-  },
-  pressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.99 }],
   },
   disabled: {
     opacity: 0.45,
   },
 });
+
+function createChatStyles(theme: ChatTheme) {
+  return StyleSheet.create({
+    wrap: {
+      backgroundColor: theme.background,
+    },
+    backButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    compactBackButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    backText: {
+      color: theme.textPrimary,
+    },
+    compactTitle: {
+      color: theme.voice,
+    },
+    kicker: {
+      color: theme.voice,
+    },
+    title: {
+      color: theme.textPrimary,
+    },
+    subtitle: {
+      color: theme.textQuiet,
+    },
+    contextCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    contextChip: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    contextChipText: {
+      color: theme.textSecondary,
+    },
+    contextLabel: {
+      color: theme.voice,
+    },
+    contextText: {
+      color: theme.textQuiet,
+    },
+    userBubble: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.borderStrong,
+    },
+    assistantBubble: {
+      backgroundColor: theme.observationFill,
+      borderColor: theme.border,
+    },
+    userMessageText: {
+      color: theme.textPrimary,
+    },
+    assistantMessageText: {
+      color: theme.voice,
+      fontFamily: "Iowan Old Style",
+      fontSize: 17,
+      lineHeight: 25,
+    },
+    voiceButton: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    voiceButtonActive: {
+      borderColor: theme.borderStrong,
+    },
+    voiceButtonText: {
+      color: theme.voice,
+    },
+    voiceStatus: {
+      color: theme.textQuiet,
+    },
+    voiceError: {
+      color: theme.danger,
+    },
+    actionCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    actionText: {
+      color: theme.textPrimary,
+    },
+    actionPrimary: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    actionPrimaryText: {
+      color: theme.textPrimary,
+    },
+    actionSecondary: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    actionSecondaryText: {
+      color: theme.textSecondary,
+    },
+    actionStatus: {
+      color: theme.textQuiet,
+    },
+    actionError: {
+      color: theme.danger,
+    },
+    error: {
+      color: theme.danger,
+    },
+    trialRemaining: {
+      color: theme.textQuiet,
+    },
+    disclaimer: {
+      color: theme.textQuiet,
+    },
+    trialCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.borderStrong,
+    },
+    trialTitle: {
+      color: theme.voice,
+    },
+    trialBody: {
+      color: theme.textPrimary,
+    },
+    proButton: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    proButtonText: {
+      color: theme.textPrimary,
+    },
+    composer: {
+      backgroundColor: theme.observationFill,
+      borderColor: theme.border,
+    },
+    input: {
+      color: theme.textPrimary,
+    },
+    sendButton: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    sendText: {
+      color: theme.textPrimary,
+    },
+  });
+}

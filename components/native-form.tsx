@@ -1,14 +1,19 @@
 import React from "react";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 
-import { COLORS, RADIUS } from "../constants/theme";
+import { PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
+import { GlassButton } from "./glass-primitives";
+
+type NativeFormTheme =
+  (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
+type NativeFormStyles = ReturnType<typeof createNativeFormStyles>;
 
 export type Option<T extends string> = {
   label: string;
@@ -32,17 +37,26 @@ export function Field({
   multiline?: boolean;
   secureTextEntry?: boolean;
 }) {
+  const { theme, themeStyles } = useNativeFormTheme();
+  const isNumeric =
+    keyboardType === "numeric" || keyboardType === "decimal-pad";
+
   return (
     <View style={styles.fieldWrap}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, themeStyles.label]}>{label}</Text>
       <TextInput
         keyboardType={keyboardType}
         multiline={multiline}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="rgba(245,239,231,0.42)"
+        placeholderTextColor={theme.textQuiet}
         secureTextEntry={secureTextEntry}
-        style={[styles.input, multiline && styles.multiline]}
+        style={[
+          styles.input,
+          themeStyles.input,
+          isNumeric && styles.monoInput,
+          multiline && styles.multiline,
+        ]}
         value={value}
       />
     </View>
@@ -60,22 +74,35 @@ export function OptionChips<T extends string>({
   value: T;
   onChange: (value: T) => void;
 }) {
+  const { theme, themeStyles } = useNativeFormTheme();
+
   return (
     <View style={styles.fieldWrap}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, themeStyles.label]}>{label}</Text>
       <View style={styles.chipRow}>
         {options.map((option) => {
           const active = option.value === value;
           return (
-            <Pressable
+            <GlassButton
               key={option.value}
               onPress={() => onChange(option.value)}
-              style={[styles.chip, active && styles.chipActive]}
+              style={[
+                styles.chip,
+                themeStyles.chip,
+                active && themeStyles.chipActive,
+              ]}
+              theme={theme}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  themeStyles.chipText,
+                  active && themeStyles.chipTextActive,
+                ]}
+              >
                 {option.label}
               </Text>
-            </Pressable>
+            </GlassButton>
           );
         })}
       </View>
@@ -94,32 +121,52 @@ export function SubmitButton({
   loading?: boolean;
   onPress: () => void;
 }) {
+  const { theme, themeStyles } = useNativeFormTheme();
+
   return (
-    <Pressable
+    <GlassButton
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.submit,
-        pressed && styles.pressed,
+        themeStyles.submit,
         (disabled || loading) && styles.disabled,
       ]}
+      theme={theme}
     >
       {loading ? (
-        <ActivityIndicator color={COLORS.bg} />
+        <ActivityIndicator color={theme.textPrimary} />
       ) : (
-        <Text style={styles.submitText}>{label}</Text>
+        <Text style={[styles.submitText, themeStyles.submitText]}>{label}</Text>
       )}
-    </Pressable>
+    </GlassButton>
   );
 }
 
 export function Message({ message, tone }: { message: string | null; tone?: "error" | "success" }) {
+  const { themeStyles } = useNativeFormTheme();
   if (!message) return null;
   return (
-    <Text style={[styles.message, tone === "error" ? styles.error : styles.success]}>
+    <Text
+      style={[
+        styles.message,
+        tone === "error" ? themeStyles.error : themeStyles.success,
+      ]}
+    >
       {message}
     </Text>
   );
+}
+
+function useNativeFormTheme(): {
+  theme: NativeFormTheme;
+  themeStyles: NativeFormStyles;
+} {
+  const colorScheme = useColorScheme();
+  const theme =
+    colorScheme === "light" ? PACO_TODAY_THEMES.light : PACO_TODAY_THEMES.dark;
+  const themeStyles = React.useMemo(() => createNativeFormStyles(theme), [theme]);
+  return { theme, themeStyles };
 }
 
 const styles = StyleSheet.create({
@@ -128,21 +175,21 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   label: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1.8,
     textTransform: "uppercase",
   },
   input: {
-    backgroundColor: COLORS.panelStrong,
-    borderColor: COLORS.border,
     borderRadius: RADIUS.input,
     borderWidth: 1,
-    color: COLORS.text,
     fontSize: 16,
     paddingHorizontal: 14,
     paddingVertical: 13,
+  },
+  monoInput: {
+    fontFamily: "Courier",
+    fontWeight: "800",
   },
   multiline: {
     minHeight: 86,
@@ -154,40 +201,29 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    borderColor: COLORS.border,
+    alignItems: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 13,
     paddingVertical: 9,
   },
-  chipActive: {
-    backgroundColor: COLORS.brass,
-    borderColor: COLORS.brass,
-  },
   chipText: {
-    color: COLORS.text,
     fontSize: 13,
     fontWeight: "700",
   },
-  chipTextActive: {
-    color: COLORS.bg,
-  },
   submit: {
     alignItems: "center",
-    backgroundColor: COLORS.brass,
+    borderWidth: 1,
     borderRadius: RADIUS.pill,
     justifyContent: "center",
     marginTop: 20,
     minHeight: 52,
   },
   submitText: {
-    color: COLORS.bg,
     fontSize: 15,
     fontWeight: "900",
-  },
-  pressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.99 }],
   },
   disabled: {
     opacity: 0.45,
@@ -197,10 +233,44 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 14,
   },
-  error: {
-    color: COLORS.danger,
-  },
-  success: {
-    color: COLORS.success,
-  },
 });
+
+function createNativeFormStyles(theme: NativeFormTheme) {
+  return StyleSheet.create({
+    label: {
+      color: theme.textQuiet,
+    },
+    input: {
+      backgroundColor: theme.surfaceStrong,
+      borderColor: theme.border,
+      color: theme.textPrimary,
+    },
+    chip: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    chipActive: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    chipText: {
+      color: theme.textSecondary,
+    },
+    chipTextActive: {
+      color: theme.textPrimary,
+    },
+    submit: {
+      backgroundColor: theme.activePill,
+      borderColor: theme.borderStrong,
+    },
+    submitText: {
+      color: theme.textPrimary,
+    },
+    error: {
+      color: theme.danger,
+    },
+    success: {
+      color: theme.voice,
+    },
+  });
+}
