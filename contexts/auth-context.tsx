@@ -21,6 +21,7 @@ type AuthActions = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  signOutLocal: () => Promise<void>;
   clearError: () => void;
 };
 
@@ -85,6 +86,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const signOutLocal = useCallback(async () => {
+    setError(null);
+    const { error: signOutError } = await getSupabase().auth.signOut({ scope: "local" });
+    if (signOutError) {
+      setError(signOutError.message);
+      throw signOutError;
+    }
+    setSession(null);
+  }, []);
+
   const value = useMemo(
     () => ({
       session,
@@ -94,9 +105,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       signOut,
+      signOutLocal,
       clearError: () => setError(null),
     }),
-    [error, isLoading, session, signIn, signOut, signUp],
+    [error, isLoading, session, signIn, signOut, signOutLocal, signUp],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
