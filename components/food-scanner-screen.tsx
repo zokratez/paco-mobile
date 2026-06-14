@@ -597,36 +597,50 @@ export function FoodScannerScreen() {
 
       {mode === "photo" ? (
         <View style={styles.actionRow}>
-          <AlivePressable
-            disabled={isAnalyzing || !canAnalyze}
-            onPress={captureAndAnalyze}
-            overlayColor={theme.pressOverlay}
-            style={[
-              styles.primaryButton,
-              styles.actionButton,
-              themeStyles.primaryButton,
-              (isAnalyzing || !canAnalyze) && styles.disabled,
-            ]}
-          >
-            {isAnalyzing ? (
-              <ActivityIndicator color={theme.background} />
-            ) : (
-              <Text style={[styles.primaryText, themeStyles.primaryText]}>Tomar foto y analizar</Text>
-            )}
-          </AlivePressable>
-          <AlivePressable
-            disabled={isAnalyzing || !canAnalyze}
-            onPress={chooseFromGalleryAndAnalyze}
-            overlayColor={theme.pressOverlay}
-            style={[
-              styles.galleryButton,
-              styles.actionButton,
-              themeStyles.galleryButton,
-              (isAnalyzing || !canAnalyze) && styles.disabled,
-            ]}
-          >
-            <Text style={[styles.galleryText, themeStyles.galleryText]}>Elegir de la galería</Text>
-          </AlivePressable>
+          <View style={styles.actionSlot}>
+            <AlivePressable
+              disabled={isAnalyzing || !canAnalyze}
+              onPress={captureAndAnalyze}
+              overlayColor={theme.pressOverlay}
+              style={[
+                styles.primaryButton,
+                styles.actionButton,
+                themeStyles.primaryButton,
+                (isAnalyzing || !canAnalyze) && styles.disabled,
+              ]}
+            >
+              {isAnalyzing ? (
+                <ActivityIndicator color={theme.background} />
+              ) : (
+                <Text
+                  numberOfLines={2}
+                  style={[styles.primaryText, themeStyles.primaryText]}
+                >
+                  Tomar foto y analizar
+                </Text>
+              )}
+            </AlivePressable>
+          </View>
+          <View style={styles.actionSlot}>
+            <AlivePressable
+              disabled={isAnalyzing || !canAnalyze}
+              onPress={chooseFromGalleryAndAnalyze}
+              overlayColor={theme.pressOverlay}
+              style={[
+                styles.galleryButton,
+                styles.actionButton,
+                themeStyles.galleryButton,
+                (isAnalyzing || !canAnalyze) && styles.disabled,
+              ]}
+            >
+              <Text
+                numberOfLines={2}
+                style={[styles.galleryText, themeStyles.galleryText]}
+              >
+                Elegir de la galería
+              </Text>
+            </AlivePressable>
+          </View>
         </View>
       ) : (
         <View style={[styles.scanHintCard, themeStyles.scanHintCard]}>
@@ -882,15 +896,17 @@ function ModeButton({
   themeStyles: ScannerStyles;
 }) {
   return (
-    <AlivePressable
-      onPress={onPress}
-      overlayColor={overlayColor}
-      style={[styles.modeButton, themeStyles.modeButton, active && themeStyles.modeButtonActive]}
-    >
-      <Text style={[styles.modeButtonText, themeStyles.modeButtonText, active && themeStyles.modeButtonTextActive]}>
-        {label}
-      </Text>
-    </AlivePressable>
+    <View style={styles.modeButtonSlot}>
+      <AlivePressable
+        onPress={onPress}
+        overlayColor={overlayColor}
+        style={[styles.modeButton, themeStyles.modeButton, active && themeStyles.modeButtonActive]}
+      >
+        <Text style={[styles.modeButtonText, themeStyles.modeButtonText, active && themeStyles.modeButtonTextActive]}>
+          {label}
+        </Text>
+      </AlivePressable>
+    </View>
   );
 }
 
@@ -980,16 +996,23 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
   },
+  modeButtonSlot: {
+    flex: 1,
+    minWidth: 0,
+  },
   modeButton: {
     alignItems: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    flex: 1,
+    minHeight: 48,
+    justifyContent: "center",
     paddingVertical: 11,
+    width: "100%",
   },
   modeButtonText: {
     fontSize: 13,
     fontWeight: "900",
+    textAlign: "center",
   },
   cameraCard: {
     borderRadius: RADIUS.card,
@@ -1012,26 +1035,33 @@ const styles = StyleSheet.create({
   primaryText: {
     fontSize: 15,
     fontWeight: "900",
+    lineHeight: 19,
     textAlign: "center",
   },
   actionRow: {
     flexDirection: "row",
     gap: 10,
+    width: "100%",
+  },
+  actionSlot: {
+    flex: 1,
+    minWidth: 0,
   },
   actionButton: {
-    flex: 1,
-    minHeight: 54,
+    minHeight: 58,
+    paddingHorizontal: 10,
+    width: "100%",
   },
   galleryButton: {
     alignItems: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     justifyContent: "center",
-    paddingHorizontal: 14,
   },
   galleryText: {
     fontSize: 14,
     fontWeight: "900",
+    lineHeight: 18,
     textAlign: "center",
   },
   scanHintCard: {
@@ -1039,7 +1069,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.card,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 54,
+    minHeight: 58,
     paddingHorizontal: 16,
   },
   scanHint: {
@@ -1053,6 +1083,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     marginTop: 10,
+    minHeight: 52,
+    justifyContent: "center",
     paddingVertical: 13,
   },
   secondaryText: {
@@ -1105,13 +1137,15 @@ const styles = StyleSheet.create({
   recentCopy: {
     flex: 1,
     gap: 4,
+    minWidth: 0,
   },
   relogButton: {
     alignItems: "center",
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 38,
+    minHeight: 44,
+    minWidth: 96,
     paddingHorizontal: 12,
   },
   relogText: {
@@ -1166,6 +1200,8 @@ const styles = StyleSheet.create({
   mealChip: {
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 11,
     paddingVertical: 8,
   },
@@ -1182,6 +1218,8 @@ const styles = StyleSheet.create({
   portionChip: {
     borderRadius: RADIUS.pill,
     borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
@@ -1253,8 +1291,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   foodName: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: "800",
+    minWidth: 0,
   },
   foodMeta: {
     fontFamily: "Courier",
@@ -1269,6 +1309,9 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
     paddingHorizontal: 8,
     paddingVertical: 4,
+    flexShrink: 0,
+    minHeight: 36,
+    justifyContent: "center",
   },
   swapEditor: {
     flexDirection: "row",
