@@ -20,6 +20,7 @@ import { COLORS, PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import { AlivePressable } from "./alive-pressable";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
@@ -172,9 +173,10 @@ export function HomeScreen() {
           {logTabs.map((tab) => {
             const active = screen === tab.key;
             return (
-              <Pressable
+              <AlivePressable
                 key={tab.key}
                 onPress={() => setScreen(tab.key)}
+                overlayColor={todayTheme.pressOverlay}
                 style={[
                   styles.tab,
                   isTodayShell && todayStyles.tabToday,
@@ -192,7 +194,7 @@ export function HomeScreen() {
                 >
                   {tab.label}
                 </Text>
-              </Pressable>
+              </AlivePressable>
             );
           })}
         </ScrollView>
@@ -266,12 +268,12 @@ function TodayContent({
       />
       <View style={styles.bottomActionDock}>
         {alertsEnabled && data && observation && (
-          <Pressable
+          <AlivePressable
             onPress={() => onOpenFantasma(observation, data)}
-            style={({ pressed }) => [
+            overlayColor={theme.pressOverlay}
+            style={[
               styles.floatingPill,
               themeStyles.floatingPill,
-              pressed && styles.floatingPillPressed,
             ]}
           >
             <Text style={[styles.floatingPillLabel, themeStyles.floatingPillLabel]}>
@@ -280,20 +282,20 @@ function TodayContent({
             <Text style={[styles.floatingPillText, themeStyles.floatingPillText]} numberOfLines={1}>
               {observation}
             </Text>
-          </Pressable>
+          </AlivePressable>
         )}
-        <Pressable
+        <AlivePressable
           onPress={onOpenScanner}
-          style={({ pressed }) => [
+          overlayColor={theme.pressOverlay}
+          style={[
             styles.scannerHero,
             themeStyles.scannerHero,
-            pressed && styles.scannerHeroPressed,
           ]}
         >
           <Text style={[styles.scannerHeroText, themeStyles.scannerHeroText]}>
             Escanear comida
           </Text>
-        </Pressable>
+        </AlivePressable>
       </View>
     </View>
   );
@@ -686,14 +688,15 @@ function SettingsScreen({
         <Text style={[styles.statusValue, themeStyles.statusValue]}>{userLabel}</Text>
       </View>
 
-      <Pressable
+      <AlivePressable
         onPress={onSignOut}
+        overlayColor={theme.pressOverlay}
         style={[styles.secondaryButton, themeStyles.secondaryButton]}
       >
         <Text style={[styles.secondaryText, themeStyles.secondaryText]}>
           Cerrar sesión
         </Text>
-      </Pressable>
+      </AlivePressable>
     </ScrollView>
   );
 }

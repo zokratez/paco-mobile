@@ -24,6 +24,7 @@ export const PACO_TODAY_THEMES = {
     pill: "#0b0b0b",
     quietLine: "rgba(255, 255, 255, 0.48)",
     observationFill: "rgba(255, 255, 255, 0.03)",
+    pressOverlay: "rgba(255, 255, 255, 0.10)",
     activePill: "#111111",
   },
   light: {
@@ -39,6 +40,7 @@ export const PACO_TODAY_THEMES = {
     pill: "#fff9f1",
     quietLine: "rgba(45, 32, 25, 0.48)",
     observationFill: "rgba(45, 32, 25, 0.035)",
+    pressOverlay: "rgba(45, 32, 25, 0.07)",
     activePill: "#f3e8da",
   },
 } as const;
