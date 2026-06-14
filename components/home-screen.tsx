@@ -32,6 +32,7 @@ import { AlivePressable } from "./alive-pressable";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
+import { GoalPill } from "./goal-pill";
 import { HealthKitSignals } from "./healthkit-signals";
 import {
   DoseLogScreen,
@@ -95,6 +96,9 @@ export function HomeScreen() {
   const fantasmaSettings = useFantasmaSettings();
 
   const onSaved = () => setScreen("today");
+  const consentGateVisible = isConsentLoaded && !hasAcceptedConsent;
+  const pacoNoticeVisible = hasAcceptedConsent && isNoticeOpen;
+  const shouldShowGoalPill = screen !== "scanner" && !consentGateVisible && !pacoNoticeVisible;
 
   useEffect(() => {
     let isMounted = true;
@@ -198,6 +202,7 @@ export function HomeScreen() {
     screen === "water" ||
     screen === "sleep" ||
     screen === "symptom" ||
+    screen === "coach" ||
     screen === "settings";
 
   return (
@@ -210,18 +215,28 @@ export function HomeScreen() {
     >
       <StatusBar style={isTodayShell && colorScheme === "light" ? "dark" : "light"} />
       <View style={[styles.topNav, isTodayShell && styles.topNavToday]}>
-        <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
-          <Text
-            style={[
-              styles.homeButtonText,
-              isTodayShell && styles.homeButtonTextToday,
-              isTodayShell && todayStyles.homeButtonTextToday,
-              isTodayShell && fontsLoaded && styles.homeButtonPacifico,
-            ]}
-          >
-            {isTodayShell ? "paco" : "PACO"}
-          </Text>
-        </Pressable>
+        <View style={styles.brandGoalRow}>
+          <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
+            <Text
+              style={[
+                styles.homeButtonText,
+                isTodayShell && styles.homeButtonTextToday,
+                isTodayShell && todayStyles.homeButtonTextToday,
+                isTodayShell && fontsLoaded && styles.homeButtonPacifico,
+              ]}
+            >
+              {isTodayShell ? "paco" : "PACO"}
+            </Text>
+          </Pressable>
+          {shouldShowGoalPill && (
+            <GoalPill
+              data={userContext.data}
+              isLoading={userContext.isLoading}
+              onPress={() => setScreen("settings")}
+              theme={todayTheme}
+            />
+          )}
+        </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
           {logTabs.map((tab) => {
             const active = screen === tab.key;
@@ -919,8 +934,17 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     paddingHorizontal: 22,
   },
+  brandGoalRow: {
+    alignItems: "flex-start",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+    minHeight: 58,
+  },
   homeButton: {
     alignSelf: "flex-start",
+    flexShrink: 0,
+    paddingTop: 8,
   },
   homeButtonText: {
     color: COLORS.brass,
