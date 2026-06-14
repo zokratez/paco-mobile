@@ -60,14 +60,14 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
 ];
 
 const TODAY = {
-  accent: "#d2622e",
-  bg: "#fbf3e7",
-  border: "#e8cdb8",
-  card: "#fff8ef",
-  cardStrong: "#f4dfcc",
-  muted: "#7a6253",
-  text: "#3a2418",
-  textSoft: "#5b4131",
+  bg: "#050505",
+  border: "rgba(255, 255, 255, 0.24)",
+  card: "#0b0b0b",
+  cardStrong: "#151515",
+  muted: "rgba(255, 255, 255, 0.52)",
+  text: "#f7f3ed",
+  textSoft: "rgba(255, 255, 255, 0.78)",
+  voice: "#f1e1cf",
 } as const;
 
 export function HomeScreen() {
@@ -151,7 +151,7 @@ export function HomeScreen() {
         { paddingTop: insets.top + (isTodayShell ? 14 : 18) },
       ]}
     >
-      <StatusBar style={isTodayShell ? "dark" : "light"} />
+      <StatusBar style="light" />
       <View style={[styles.topNav, isTodayShell && styles.topNavToday]}>
         <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
           <Text
@@ -227,7 +227,7 @@ function TodayContent({
 
         {isLoading && (
           <View style={styles.loadingCard}>
-            <ActivityIndicator color={TODAY.accent} />
+            <ActivityIndicator color={TODAY.text} />
             <Text style={styles.loadingText}>Cargando tus señales...</Text>
           </View>
         )}
@@ -278,22 +278,10 @@ function TodayContent({
 
 function TodaySummaryStrip({ data }: { data: UserContextData }) {
   return (
-    <View style={styles.summaryStrip}>
-      <SummaryItem label="Calorías" value={`${Math.round(data.caloriesIn)} kcal`} />
-      <Text style={styles.summaryDot}>·</Text>
-      <SummaryItem label="Proteína" value={`${Math.round(data.proteinG)} g`} />
-      <Text style={styles.summaryDot}>·</Text>
-      <SummaryItem label="Agua" value={`${Math.round(data.waterMl)} ml`} />
-    </View>
-  );
-}
-
-function SummaryItem({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.summaryItem}>
-      <Text style={styles.summaryValue}>{value}</Text>
-      <Text style={styles.summaryLabel}>{label}</Text>
-    </View>
+    <Text style={styles.summaryLine}>
+      Calorías {Math.round(data.caloriesIn)} · Proteína {Math.round(data.proteinG)} · Agua{" "}
+      {Math.round(data.waterMl)}
+    </Text>
   );
 }
 
@@ -763,7 +751,7 @@ const styles = StyleSheet.create({
     letterSpacing: 5,
   },
   homeButtonTextToday: {
-    color: TODAY.accent,
+    color: TODAY.text,
     fontSize: 26,
     letterSpacing: 0,
     lineHeight: 34,
@@ -786,6 +774,7 @@ const styles = StyleSheet.create({
   },
   tabToday: {
     borderColor: TODAY.border,
+    backgroundColor: TODAY.card,
     paddingHorizontal: 15,
   },
   tabActive: {
@@ -793,8 +782,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.brass,
   },
   tabActiveToday: {
-    backgroundColor: TODAY.text,
-    borderColor: TODAY.text,
+    backgroundColor: "#111111",
+    borderColor: "rgba(255, 255, 255, 0.72)",
   },
   tabText: {
     color: COLORS.text,
@@ -808,7 +797,7 @@ const styles = StyleSheet.create({
     color: COLORS.bg,
   },
   tabTextActiveToday: {
-    color: TODAY.bg,
+    color: TODAY.text,
   },
   content: {
     flex: 1,
@@ -839,7 +828,7 @@ const styles = StyleSheet.create({
   },
   observationCard: {
     alignSelf: "stretch",
-    backgroundColor: "rgba(255, 248, 239, 0.5)",
+    backgroundColor: "rgba(255, 255, 255, 0.03)",
     borderColor: TODAY.border,
     borderRadius: 34,
     borderWidth: 1,
@@ -850,42 +839,20 @@ const styles = StyleSheet.create({
   todayLine: {
     alignSelf: "center",
     textAlign: "center",
-    color: TODAY.text,
+    color: TODAY.voice,
     fontFamily: "Iowan Old Style",
     fontSize: 25,
     lineHeight: 34,
     maxWidth: 360,
   },
-  summaryStrip: {
-    alignItems: "center",
+  summaryLine: {
     alignSelf: "center",
-    flexDirection: "row",
-    justifyContent: "center",
-    maxWidth: "100%",
-  },
-  summaryDot: {
-    color: TODAY.border,
-    fontSize: 20,
-    fontWeight: "900",
-    paddingHorizontal: 9,
-  },
-  summaryItem: {
-    alignItems: "center",
-    minWidth: 78,
-  },
-  summaryValue: {
-    color: TODAY.text,
-    fontSize: 16,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-  },
-  summaryLabel: {
-    color: TODAY.muted,
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
-    marginTop: 4,
-    textTransform: "uppercase",
+    color: "rgba(255, 255, 255, 0.48)",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.1,
+    lineHeight: 18,
+    textAlign: "center",
   },
   settingsContent: {
     paddingBottom: 120,
@@ -980,7 +947,7 @@ const styles = StyleSheet.create({
   },
   celebrationToast: {
     backgroundColor: TODAY.card,
-    borderColor: TODAY.accent,
+    borderColor: TODAY.border,
     borderRadius: 20,
     borderWidth: 1,
     shadowColor: TODAY.text,
@@ -991,7 +958,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   celebrationLabel: {
-    color: TODAY.accent,
+    color: TODAY.textSoft,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 2,
@@ -1013,7 +980,9 @@ const styles = StyleSheet.create({
   },
   scannerHero: {
     alignItems: "center",
-    backgroundColor: TODAY.accent,
+    backgroundColor: TODAY.card,
+    borderColor: "rgba(255, 255, 255, 0.72)",
+    borderWidth: 1,
     borderRadius: RADIUS.pill,
     justifyContent: "center",
     minHeight: 64,
@@ -1031,7 +1000,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   scannerHeroText: {
-    color: "#fff8ef",
+    color: TODAY.text,
     fontSize: 20,
     fontWeight: "900",
     letterSpacing: -0.3,
@@ -1093,7 +1062,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressFill: {
-    backgroundColor: TODAY.accent,
+    backgroundColor: TODAY.text,
     borderRadius: RADIUS.pill,
     height: 7,
   },
@@ -1165,7 +1134,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   floatingPillLabel: {
-    color: TODAY.accent,
+    color: TODAY.text,
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.5,
