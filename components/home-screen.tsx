@@ -145,7 +145,16 @@ export function HomeScreen() {
     userContext.error,
     userContext.isLoading,
   ]);
-  const isTodayShell = screen === "today" || screen === "fantasma" || screen === "scanner";
+  const isTodayShell =
+    screen === "today" ||
+    screen === "fantasma" ||
+    screen === "scanner" ||
+    screen === "dose" ||
+    screen === "food" ||
+    screen === "weight" ||
+    screen === "water" ||
+    screen === "sleep" ||
+    screen === "symptom";
 
   return (
     <View
