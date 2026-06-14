@@ -5,6 +5,7 @@ import { useFonts } from "expo-font";
 import {
   ActivityIndicator,
   Animated,
+  Linking,
   PanResponder,
   Pressable,
   ScrollView,
@@ -20,6 +21,13 @@ import { COLORS, PACO_TODAY_THEMES, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import {
+  acceptPacoAiConsent,
+  currentPacoLocale,
+  hasAcceptedPacoAiConsent,
+  pacoAiConsentCopy,
+  PACO_LEGAL_URLS,
+} from "../lib/paco-compliance";
 import { AlivePressable } from "./alive-pressable";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
@@ -33,6 +41,7 @@ import {
   WaterLogScreen,
   WeightLogScreen,
 } from "./logging-screens";
+import { PacoConsentModal } from "./paco-consent-modal";
 
 let celebrationShownThisSession = false;
 
@@ -79,10 +88,38 @@ export function HomeScreen() {
     observation: string;
     context: UserContextData;
   } | null>(null);
+  const [hasAcceptedConsent, setHasAcceptedConsent] = useState(false);
+  const [isConsentLoaded, setIsConsentLoaded] = useState(false);
+  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const userContext = useSharedUserContext();
   const fantasmaSettings = useFantasmaSettings();
 
   const onSaved = () => setScreen("today");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    void hasAcceptedPacoAiConsent()
+      .then((accepted) => {
+        if (isMounted) setHasAcceptedConsent(accepted);
+      })
+      .catch(() => {
+        if (isMounted) setHasAcceptedConsent(false);
+      })
+      .finally(() => {
+        if (isMounted) setIsConsentLoaded(true);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const handleAcceptConsent = useCallback(async () => {
+    await acceptPacoAiConsent();
+    setHasAcceptedConsent(true);
+    setIsNoticeOpen(false);
+  }, []);
 
   const content = useMemo(() => {
     if (screen === "dose") return <DoseLogScreen onSaved={onSaved} />;
@@ -98,6 +135,7 @@ export function HomeScreen() {
         <SettingsScreen
           alertsEnabled={fantasmaSettings.alertsEnabled}
           data={userContext.data}
+          onOpenPacoNotice={() => setIsNoticeOpen(true)}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
           onSignOut={signOut}
           theme={todayTheme}
@@ -122,6 +160,10 @@ export function HomeScreen() {
         error={userContext.error}
         isLoading={userContext.isLoading}
         onOpenFantasma={(observation, context) => {
+          if (!hasAcceptedConsent) {
+            setIsNoticeOpen(true);
+            return;
+          }
           setFantasmaSession({ observation, context });
           setScreen("fantasma");
         }}
@@ -137,6 +179,7 @@ export function HomeScreen() {
     fantasmaSession,
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
+    hasAcceptedConsent,
     screen,
     signOut,
     user?.email,
@@ -154,7 +197,8 @@ export function HomeScreen() {
     screen === "weight" ||
     screen === "water" ||
     screen === "sleep" ||
-    screen === "symptom";
+    screen === "symptom" ||
+    screen === "settings";
 
   return (
     <View
@@ -211,6 +255,15 @@ export function HomeScreen() {
       <View style={[styles.content, isTodayShell && styles.contentToday]}>
         {content}
       </View>
+      <PacoConsentModal
+        onAccept={handleAcceptConsent}
+        visible={isConsentLoaded && !hasAcceptedConsent}
+      />
+      <PacoConsentModal
+        onClose={() => setIsNoticeOpen(false)}
+        readOnly
+        visible={hasAcceptedConsent && isNoticeOpen}
+      />
     </View>
   );
 }
@@ -642,6 +695,7 @@ function FantasmaObserver({
 function SettingsScreen({
   alertsEnabled,
   data,
+  onOpenPacoNotice,
   onToggleAlerts,
   onSignOut,
   theme,
@@ -650,12 +704,18 @@ function SettingsScreen({
 }: {
   alertsEnabled: boolean;
   data?: UserContextData;
+  onOpenPacoNotice: () => void;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
   onSignOut: () => void;
   theme: TodayTheme;
   themeStyles: TodayStyles;
   userLabel: string;
 }) {
+  const locale = currentPacoLocale();
+  const legalCopy = pacoAiConsentCopy(locale);
+  const openPrivacy = () => void Linking.openURL(PACO_LEGAL_URLS.privacy);
+  const openTerms = () => void Linking.openURL(PACO_LEGAL_URLS.terms);
+
   return (
     <ScrollView contentContainerStyle={styles.settingsContent}>
       <Text style={styles.kicker}>PACO</Text>
@@ -695,6 +755,37 @@ function SettingsScreen({
       <View style={[styles.statusCard, themeStyles.statusCard]}>
         <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Sesión</Text>
         <Text style={[styles.statusValue, themeStyles.statusValue]}>{userLabel}</Text>
+      </View>
+
+      <View style={[styles.statusCard, themeStyles.statusCard]}>
+        <Text style={[styles.statusLabel, themeStyles.statusLabel]}>Legal</Text>
+        <AlivePressable
+          onPress={openPrivacy}
+          overlayColor={theme.pressOverlay}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {legalCopy.privacy}
+          </Text>
+        </AlivePressable>
+        <AlivePressable
+          onPress={openTerms}
+          overlayColor={theme.pressOverlay}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {legalCopy.terms}
+          </Text>
+        </AlivePressable>
+        <AlivePressable
+          onPress={onOpenPacoNotice}
+          overlayColor={theme.pressOverlay}
+          style={[styles.settingsLink, themeStyles.settingsLink]}
+        >
+          <Text style={[styles.settingsLinkText, themeStyles.settingsLinkText]}>
+            {locale === "en" ? "View PACO notice" : "Ver aviso de PACO"}
+          </Text>
+        </AlivePressable>
       </View>
 
       <AlivePressable
@@ -1151,6 +1242,18 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 8,
   },
+  settingsLink: {
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    justifyContent: "center",
+    marginTop: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+  },
+  settingsLinkText: {
+    fontSize: 14,
+    fontWeight: "900",
+  },
   secondaryButton: {
     alignItems: "center",
     borderRadius: RADIUS.pill,
@@ -1290,6 +1393,13 @@ function createTodayStyles(theme: TodayTheme) {
     },
     settingBody: {
       color: theme.textQuiet,
+    },
+    settingsLink: {
+      backgroundColor: theme.pill,
+      borderColor: theme.border,
+    },
+    settingsLinkText: {
+      color: theme.textPrimary,
     },
     secondaryButton: {
       borderColor: theme.border,

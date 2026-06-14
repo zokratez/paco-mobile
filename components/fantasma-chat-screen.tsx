@@ -23,6 +23,7 @@ import {
 } from "../lib/fantasma-provider";
 import { speakFantasmaReply, stopFantasmaTts } from "../lib/fantasma-tts";
 import { logFood, logWater, logWeight } from "../lib/logging";
+import { pacoAiDisclaimerLine } from "../lib/paco-compliance";
 import { AlivePressable } from "./alive-pressable";
 
 type ChatTheme = (typeof PACO_TODAY_THEMES)[keyof typeof PACO_TODAY_THEMES];
@@ -118,8 +119,8 @@ export function FantasmaChatScreen({
   const contextSummary = `${Math.round(context.proteinG)}g prot · ${Math.round(
     context.waterMl,
   )}ml · ${context.doseCountToday} dosis`;
-  const expiredCopy = trialExpiredCopy("es");
   const locale = currentLocale();
+  const expiredCopy = trialExpiredCopy(locale);
   const voice = voiceCopy(locale);
 
   const scrollToLatest = () => {
@@ -491,6 +492,10 @@ export function FantasmaChatScreen({
         <Text style={[styles.trialRemaining, themeStyles.trialRemaining]}>{trialRemainingLine(trialMessagesRemaining)}</Text>
       )}
 
+      <Text style={[styles.disclaimer, themeStyles.disclaimer]}>
+        {pacoAiDisclaimerLine(locale)}
+      </Text>
+
       <View style={[styles.composer, themeStyles.composer]}>
         <TextInput
           multiline
@@ -717,6 +722,13 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginBottom: 8,
   },
+  disclaimer: {
+    fontSize: 11,
+    fontWeight: "800",
+    lineHeight: 16,
+    marginBottom: 8,
+    textAlign: "center",
+  },
   trialCard: {
     borderRadius: 20,
     borderWidth: 1,
@@ -889,6 +901,9 @@ function createChatStyles(theme: ChatTheme) {
       color: theme.danger,
     },
     trialRemaining: {
+      color: theme.textQuiet,
+    },
+    disclaimer: {
       color: theme.textQuiet,
     },
     trialCard: {
