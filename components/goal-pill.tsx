@@ -23,7 +23,7 @@ const BG = "#0D0A09";
 const INK = "#F6EFE7";
 const MUTED = "#A99685";
 const RIM = "rgba(255, 244, 230, 0.34)";
-const GLASS = "rgba(8, 6, 5, 0.52)";
+const GLASS = "rgba(8, 6, 5, 0.46)";
 const STATUS_COLORS = {
   green: "#70D982",
   amber: "#E3A74E",
@@ -60,9 +60,9 @@ export function buildGoalStatus(data?: UserContextData): GoalStatus {
 export function goalProgress(data?: UserContextData) {
   if (!data?.targets.calories || data.targets.calories <= 0) {
     return {
-      goal: "Configura tu meta",
+      goal: "Define tu meta",
       percent: 0,
-      subline: "PACO necesita una meta para leer el mapa.",
+      subline: "Dime el objetivo y leo el mapa.",
       value: "0% · pendiente",
     };
   }
@@ -153,11 +153,21 @@ export function GoalPill({
             },
           ]}
         >
-          <View style={styles.gleamDot} />
+          <View style={[styles.gleamDot, isHero ? styles.gleamDotHero : styles.gleamDotSlim]} />
         </Animated.View>
       )}
-      <View style={[styles.statusGlyph, { borderColor: statusColor, shadowColor: statusColor }]}>
-        <Text style={[styles.statusGlyphText, { color: statusColor }]}>
+      <View
+        style={[
+          styles.statusGlyph,
+          {
+            borderColor: status === "green" ? "rgba(255, 244, 230, 0.28)" : statusColor,
+            shadowColor: statusColor,
+            shadowOpacity: status === "green" ? 0.12 : 0.68,
+          },
+          isHero && styles.statusGlyphHero,
+        ]}
+      >
+        <Text style={[styles.statusGlyphText, { color: status === "green" ? MUTED : statusColor }]}>
           {STATUS_GLYPHS[status]}
         </Text>
       </View>
@@ -263,13 +273,14 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     shadowColor: "#F4DEC6",
     shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.18,
-    shadowRadius: 34,
+    shadowOpacity: 0.16,
+    shadowRadius: 28,
   },
   hero: {
-    minHeight: 118,
-    paddingHorizontal: 24,
-    width: "100%",
+    alignSelf: "center",
+    minHeight: 72,
+    paddingHorizontal: 16,
+    width: "84%",
   },
   slim: {
     minHeight: 62,
@@ -277,8 +288,9 @@ const styles = StyleSheet.create({
     width: 178,
   },
   pressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.985 }],
+    opacity: 0.93,
+    shadowOpacity: 0.28,
+    transform: [{ scale: 0.975 }],
   },
   tint: {
     ...StyleSheet.absoluteFillObject,
@@ -305,8 +317,13 @@ const styles = StyleSheet.create({
     shadowColor: "#fff",
     shadowOpacity: 0.9,
     shadowRadius: 12,
-    transform: [{ translateX: 80 }],
     width: 8,
+  },
+  gleamDotHero: {
+    transform: [{ translateX: 118 }],
+  },
+  gleamDotSlim: {
+    transform: [{ translateX: 80 }],
   },
   statusGlyph: {
     alignItems: "center",
@@ -315,9 +332,13 @@ const styles = StyleSheet.create({
     height: 34,
     justifyContent: "center",
     marginRight: 13,
-    shadowOpacity: 0.7,
     shadowRadius: 12,
     width: 34,
+  },
+  statusGlyphHero: {
+    height: 29,
+    marginRight: 11,
+    width: 29,
   },
   statusGlyphText: {
     fontSize: 18,
@@ -336,10 +357,10 @@ const styles = StyleSheet.create({
   },
   heroGoal: {
     color: INK,
-    fontSize: 34,
+    fontSize: 21,
     fontWeight: "900",
-    letterSpacing: -1,
-    marginTop: 3,
+    letterSpacing: -0.3,
+    marginTop: 1,
   },
   slimGoal: {
     color: INK,
@@ -350,14 +371,14 @@ const styles = StyleSheet.create({
   },
   progress: {
     color: "#E7D4C1",
-    fontSize: 15,
+    fontSize: 12,
     fontWeight: "800",
-    marginTop: 5,
+    marginTop: 2,
   },
   subline: {
     color: MUTED,
-    fontSize: 13,
+    fontSize: 11,
     fontWeight: "700",
-    marginTop: 3,
+    marginTop: 1,
   },
 });
