@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
@@ -183,10 +184,9 @@ function DraggableShell({
   const translateY = useSharedValue(defaultY);
   const startX = useSharedValue(defaultX);
   const startY = useSharedValue(defaultY);
-  const last = useRef({ x: defaultX, y: defaultY });
   const storageKey = `${PILL_STORAGE_KEY}.${variant}`;
 
-  const clamp = (x: number, y: number) => {
+  const bounds = useMemo(() => {
     const pillWidth = isHero ? width - 44 : 188;
     const pillHeight = isHero ? 92 : 48;
     const edge = 10;
@@ -196,9 +196,13 @@ function DraggableShell({
     const maxY = isHero
       ? height - insets.bottom - pillHeight - height * 0.32
       : Math.max(insets.top + 12, height - insets.bottom - pillHeight - 18);
+    return { maxX, maxY, minX, minY };
+  }, [height, insets.bottom, insets.top, isHero, width]);
+
+  const clamp = (x: number, y: number) => {
     return {
-      x: Math.min(maxX, Math.max(minX, x)),
-      y: Math.min(maxY, Math.max(minY, y)),
+      x: Math.min(bounds.maxX, Math.max(bounds.minX, x)),
+      y: Math.min(bounds.maxY, Math.max(bounds.minY, y)),
     };
   };
 
@@ -213,7 +217,6 @@ function DraggableShell({
       try {
         const parsed = JSON.parse(raw) as { x: number; y: number };
         const next = clamp(parsed.x, parsed.y);
-        last.current = next;
         translateX.value = next.x;
         translateY.value = next.y;
       } catch {
@@ -228,24 +231,29 @@ function DraggableShell({
   const gesture = useMemo(
     () =>
       Gesture.Pan()
-        .runOnJS(true)
-        .minDistance(5)
+        .hitSlop(8)
+        .minDistance(3)
+        .shouldCancelWhenOutside(false)
         .onBegin(() => {
           startX.value = translateX.value;
           startY.value = translateY.value;
         })
         .onUpdate((event) => {
-          const next = clamp(startX.value + event.translationX, startY.value + event.translationY);
-          translateX.value = next.x;
-          translateY.value = next.y;
+          translateX.value = Math.min(
+            bounds.maxX,
+            Math.max(bounds.minX, startX.value + event.translationX),
+          );
+          translateY.value = Math.min(
+            bounds.maxY,
+            Math.max(bounds.minY, startY.value + event.translationY),
+          );
         })
         .onEnd(() => {
-          const next = clamp(translateX.value, translateY.value);
-          translateX.value = next.x;
-          translateY.value = next.y;
-          persistPosition(next.x, next.y);
+          translateX.value = Math.min(bounds.maxX, Math.max(bounds.minX, translateX.value));
+          translateY.value = Math.min(bounds.maxY, Math.max(bounds.minY, translateY.value));
+          runOnJS(persistPosition)(translateX.value, translateY.value);
         }),
-    [height, insets.bottom, insets.top, startX, startY, translateX, translateY, width],
+    [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, startX, startY, translateX, translateY],
   );
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -254,7 +262,7 @@ function DraggableShell({
 
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.View style={[isHero ? styles.heroDrag : styles.float, animatedStyle]}>
+      <Animated.View collapsable={false} style={[isHero ? styles.heroDrag : styles.float, animatedStyle]}>
         {children}
       </Animated.View>
     </GestureDetector>
@@ -279,10 +287,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexDirection: "row",
     overflow: "hidden",
-    shadowColor: "#F4DEC6",
-    shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.16,
-    shadowRadius: 28,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.5,
+    shadowRadius: 34,
   },
   heroGlow: {
     width: "100%",
@@ -314,7 +322,7 @@ const styles = StyleSheet.create({
   },
   tint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(255, 255, 255, 0.055)",
+    backgroundColor: "rgba(8,6,5,0.18)",
   },
   rim: {
     ...StyleSheet.absoluteFillObject,

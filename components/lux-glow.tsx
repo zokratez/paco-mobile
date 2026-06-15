@@ -1,9 +1,25 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, StyleProp, StyleSheet, ViewStyle } from "react-native";
-import AnimatedGlow, {
-  type GlowEvent,
-  type PresetConfig,
-} from "react-native-animated-glow";
+import {
+  Canvas,
+  RadialGradient,
+  RoundedRect,
+  SweepGradient,
+  vec,
+} from "@shopify/react-native-skia";
+import React, { useEffect, useState } from "react";
+import {
+  AccessibilityInfo,
+  LayoutChangeEvent,
+  StyleProp,
+  StyleSheet,
+  ViewStyle,
+} from "react-native";
+import type { GlowEvent } from "react-native-animated-glow";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 type GlowFrameProps = {
   activeState?: GlowEvent;
@@ -13,14 +29,6 @@ type GlowFrameProps = {
   style?: StyleProp<ViewStyle>;
 };
 
-const BORDER_COLORS = [
-  "rgba(255,249,236,0)",
-  "rgba(255,249,236,0)",
-  "rgba(255,249,236,0.88)",
-  "rgba(255,249,236,0.22)",
-  "rgba(255,249,236,0)",
-];
-
 export function GlowFrame({
   activeState = "default",
   children,
@@ -29,6 +37,9 @@ export function GlowFrame({
   style,
 }: GlowFrameProps) {
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [layout, setLayout] = useState({ height: 0, width: 0 });
+  const [gleamAngle, setGleamAngle] = useState(delayIndex * 56);
+  const surfaceGlow = useSharedValue(0.2);
 
   useEffect(() => {
     let alive = true;
@@ -42,87 +53,134 @@ export function GlowFrame({
     };
   }, []);
 
-  const preset = useMemo<PresetConfig>(
-    () => ({
-      states: [
-        {
-          name: "default",
-          preset: {
-            animationSpeed: reduceMotion ? 0 : 0.085,
-            borderColor: reduceMotion ? "rgba(247,235,218,0.2)" : BORDER_COLORS,
-            borderSpeedMultiplier: 1 + delayIndex * 0.08,
-            cornerRadius: radius,
-            outlineWidth: 1,
-            glowLayers: reduceMotion
-              ? []
-              : [
-                  {
-                    colors: ["rgba(255,249,236,0.72)", "rgba(201,155,106,0.25)"],
-                    coverage: 0.12,
-                    glowPlacement: "over",
-                    glowSize: [0, 9, 2, 0],
-                    opacity: 0.28,
-                    relativeOffset: (delayIndex * 0.31) % 1,
-                    speedMultiplier: 0.85,
-                  },
-                  {
-                    colors: ["rgba(255,247,233,0.5)", "rgba(255,247,233,0)"],
-                    coverage: 0.34,
-                    glowPlacement: "inside",
-                    glowSize: 16,
-                    opacity: 0.13,
-                    relativeOffset: 0.78,
-                    speedMultiplier: 0.18,
-                  },
-                ],
-          },
-        },
-        {
-          name: "hover",
-          preset: {
-            glowLayers: [{ glowSize: [1, 14, 3, 0], opacity: 0.42 }],
-          },
-          transition: 260,
-        },
-        {
-          name: "press",
-          preset: {
-            borderColor: [
-              "rgba(255,249,236,0.12)",
-              "rgba(255,249,236,0.95)",
-              "rgba(201,155,106,0.5)",
-              "rgba(255,249,236,0.12)",
-            ],
-            glowLayers: [
-              { glowSize: [4, 22, 8, 2], opacity: 0.58 },
-              { glowSize: 22, opacity: 0.24 },
-            ],
-          },
-          transition: 120,
-        },
-      ],
-    }),
-    [delayIndex, radius, reduceMotion],
-  );
+  useEffect(() => {
+    if (reduceMotion) return;
+
+    let frame = 0;
+    const duration = 9000 + delayIndex * 900;
+    const offset = delayIndex * 1700;
+    const startedAt = Date.now();
+    const tick = () => {
+      const elapsed = Date.now() - startedAt + offset;
+      setGleamAngle(((elapsed % duration) / duration) * 360);
+      frame = requestAnimationFrame(tick);
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [delayIndex, reduceMotion]);
+
+  useEffect(() => {
+    surfaceGlow.value = withTiming(activeState === "press" ? 0.6 : activeState === "hover" ? 0.42 : 0.2, {
+      duration: activeState === "press" ? 120 : 260,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [activeState, surfaceGlow]);
+
+  const surfaceGlowStyle = useAnimatedStyle(() => ({
+    opacity: surfaceGlow.value,
+  }));
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { height, width } = event.nativeEvent.layout;
+    setLayout((current) =>
+      Math.abs(current.height - height) < 1 && Math.abs(current.width - width) < 1
+        ? current
+        : { height, width },
+    );
+  };
+
+  const canDraw = layout.width > 2 && layout.height > 2;
 
   return (
-    <AnimatedGlow
-      activeState={reduceMotion ? "default" : activeState}
-      preset={preset}
-      style={[styles.frame, style]}
-      wrapperStyle={styles.wrapper}
-    >
+    <Animated.View onLayout={onLayout} style={[styles.frame, style]}>
       {children}
-    </AnimatedGlow>
+      {canDraw && (
+        <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <RoundedRect
+            height={layout.height}
+            r={radius}
+            width={layout.width}
+            x={0}
+            y={0}
+          >
+            <RadialGradient
+              c={vec(layout.width / 2, 0)}
+              colors={["rgba(255,247,233,0.06)", "rgba(255,247,233,0)"]}
+              positions={[0, 0.66]}
+              r={Math.max(layout.width * 0.7, layout.height * 0.9)}
+            />
+          </RoundedRect>
+          <RoundedRect
+            color="rgba(247,235,218,0.18)"
+            height={layout.height - 1}
+            r={radius}
+            strokeWidth={1}
+            style="stroke"
+            width={layout.width - 1}
+            x={0.5}
+            y={0.5}
+          />
+          <RoundedRect
+            color="rgba(255,255,255,0.08)"
+            height={1}
+            r={radius}
+            width={layout.width - 4}
+            x={2}
+            y={1}
+          />
+          {!reduceMotion && (
+            <RoundedRect
+              height={layout.height - 2}
+              r={radius}
+              strokeWidth={2}
+              style="stroke"
+              width={layout.width - 2}
+              x={1}
+              y={1}
+            >
+              <SweepGradient
+                c={vec(layout.width / 2, layout.height / 2)}
+                colors={[
+                  "rgba(255,249,236,0)",
+                  "rgba(255,249,236,0)",
+                  "rgba(255,249,236,0.85)",
+                  "rgba(255,249,236,0.28)",
+                  "rgba(255,249,236,0)",
+                ]}
+                end={gleamAngle + 360}
+                positions={[0, 0.79, 0.84, 0.895, 1]}
+                start={gleamAngle}
+              />
+            </RoundedRect>
+          )}
+        </Canvas>
+      )}
+      <Animated.View pointerEvents="none" style={[styles.surfaceGlow, { borderRadius: radius }, surfaceGlowStyle]} />
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   frame: {
-    overflow: "visible",
-  },
-  wrapper: {
     backgroundColor: "transparent",
-    overflow: "hidden",
+    overflow: "visible",
+    position: "relative",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.5,
+    shadowRadius: 34,
+  },
+  surfaceGlow: {
+    backgroundColor: "rgba(255,247,233,0.18)",
+    height: 42,
+    left: "16%",
+    position: "absolute",
+    right: "16%",
+    shadowColor: "#C99B6A",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.72,
+    shadowRadius: 22,
+    top: -8,
   },
 });

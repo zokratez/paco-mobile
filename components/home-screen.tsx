@@ -1108,7 +1108,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   dimensionTile: {
-    backgroundColor: "#000000",
+    backgroundColor: "rgba(8,6,5,0.50)",
     borderRadius: 15,
     borderColor: "rgba(247,235,218,0.13)",
     borderWidth: 1,
@@ -1117,13 +1117,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 12,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.22,
-    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.5,
+    shadowRadius: 34,
   },
   dimensionTileTint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(255, 244, 230, 0.035)",
+    backgroundColor: "rgba(8,6,5,0.18)",
   },
   dimensionTileRim: {
     ...StyleSheet.absoluteFillObject,
