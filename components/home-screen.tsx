@@ -191,6 +191,7 @@ function TodayContent({
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
   const [healthIntentLine, setHealthIntentLine] = useState<string | null>(null);
+  const [healthAccessState, setHealthAccessState] = useState<"idle" | "requested" | "denied">("idle");
   const { data: healthSignals, refetch: refetchHealthSignals } = useQuery({
     queryKey: ["healthkit-signals", "goal-home"],
     queryFn: readHealthKitSignals,
@@ -199,8 +200,8 @@ function TodayContent({
 
   const goalStatus = buildGoalStatus(data);
   const dimensions = useMemo(
-    () => buildGoalDimensions(data, healthSignals),
-    [data, healthSignals],
+    () => buildGoalDimensions(data, healthSignals, healthAccessState),
+    [data, healthAccessState, healthSignals],
   );
 
   return (
@@ -250,10 +251,17 @@ function TodayContent({
               onRequestHealthKit={async () => {
                 setHealthIntentLine("PACO pide HealthKit para leer pasos y pulso en este mapa.");
                 try {
-                  await requestHealthKitSignals();
+                  const didRequest = await requestHealthKitSignals();
+                  if (!didRequest) {
+                    setHealthAccessState("denied");
+                    setHealthIntentLine("HealthKit no quedó activo. Revisa Salud > PACO y vuelve a tocar Pasos.");
+                    return;
+                  }
+                  setHealthAccessState("requested");
                   setHealthIntentLine("Permiso listo. Releyendo pasos y pulso.");
                   await refetchHealthSignals();
                 } catch (requestError) {
+                  setHealthAccessState("denied");
                   setHealthIntentLine(
                     requestError instanceof Error
                       ? requestError.message
@@ -293,6 +301,7 @@ function formatNumber(value: number | null | undefined) {
 function buildGoalDimensions(
   data: UserContextData | undefined,
   health: HealthSignalsLike | undefined,
+  healthAccessState: "idle" | "requested" | "denied",
 ): Dimension[] {
   const proteinTarget = data?.targets.proteinG ?? null;
   const proteinGap =
@@ -300,6 +309,16 @@ function buildGoalDimensions(
   const dosePending = Boolean(data && data.doseCountToday === 0);
   const weightDelta = data?.windows.sevenDay.weightDeltaKg ?? null;
   const heart = health?.heartRateBpm ?? null;
+  const steps = health?.steps ?? null;
+  const hasSteps = steps !== null && steps !== undefined;
+  const healthSubline =
+    healthAccessState === "denied"
+      ? "Activa permiso en Salud > PACO"
+      : heart === null
+        ? healthAccessState === "requested"
+          ? "Sin pulso aún; toca para actualizar"
+          : "Toca para activar HealthKit"
+        : `Pulso ${Math.round(heart)} lpm`;
   const observation = data ? fantasmaObservationFor(data) : "PACO espera una señal para leer el mapa.";
 
   return [
@@ -324,13 +343,10 @@ function buildGoalDimensions(
     {
       accent: "#76A45F",
       key: "steps",
-      metric: health?.steps === null || health?.steps === undefined ? "Activa" : formatNumber(health.steps),
+      metric: hasSteps ? formatNumber(steps) : "Activa",
       name: "Pasos",
-      status: health?.steps === null || health?.steps === undefined ? "amber" : health.steps >= 7000 ? "green" : "amber",
-      subline:
-        heart === null
-          ? "HealthKit activo en dispositivo real"
-          : `Pulso ${Math.round(heart)} lpm`,
+      status: !hasSteps ? "amber" : steps >= 7000 ? "green" : "amber",
+      subline: healthSubline,
     },
     {
       accent: "#D49E4C",

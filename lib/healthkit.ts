@@ -9,8 +9,6 @@ type HealthSignals = {
 
 const READ_TYPES = [
   "HKQuantityTypeIdentifierStepCount",
-  "HKQuantityTypeIdentifierActiveEnergyBurned",
-  "HKQuantityTypeIdentifierBodyMass",
   "HKQuantityTypeIdentifierHeartRate",
 ] as const;
 
@@ -38,7 +36,7 @@ export async function requestHealthKitSignals() {
     throw new Error("HealthKit is not available on this device.");
   }
 
-  await healthkit.requestAuthorization({
+  return healthkit.requestAuthorization({
     toRead: [...READ_TYPES],
   });
 }
@@ -62,7 +60,7 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: today, endDate: now } },
         unit: "count",
       },
-    ),
+    ).catch(() => null),
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierActiveEnergyBurned",
       ["cumulativeSum"],
@@ -70,7 +68,7 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: today, endDate: now } },
         unit: "kcal",
       },
-    ),
+    ).catch(() => null),
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierBodyMass",
       ["mostRecent"],
@@ -78,7 +76,7 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: oneYearAgo(), endDate: now } },
         unit: "kg",
       },
-    ),
+    ).catch(() => null),
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierHeartRate",
       ["mostRecent"],
@@ -90,9 +88,9 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
   ]);
 
   return {
-    steps: steps.sumQuantity?.quantity ?? null,
-    activeEnergyKcal: activeEnergy.sumQuantity?.quantity ?? null,
-    weightKg: weight.mostRecentQuantity?.quantity ?? null,
+    steps: steps?.sumQuantity?.quantity ?? null,
+    activeEnergyKcal: activeEnergy?.sumQuantity?.quantity ?? null,
+    weightKg: weight?.mostRecentQuantity?.quantity ?? null,
     heartRateBpm: heartRate?.mostRecentQuantity?.quantity ?? null,
   };
 }
