@@ -24,7 +24,7 @@ import { buildGoalStatus, GoalPill, type GoalStatus } from "./goal-pill";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
-import { readHealthKitSignals, requestHealthKitSignals } from "../lib/healthkit";
+import { readHealthKitSignals } from "../lib/healthkit";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -190,25 +190,11 @@ function TodayContent({
   userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
-  const { data: healthSignals, refetch: refetchHealthSignals } = useQuery({
+  const { data: healthSignals } = useQuery({
     queryKey: ["healthkit-signals", "goal-home"],
     queryFn: readHealthKitSignals,
     retry: false,
   });
-
-  useEffect(() => {
-    let mounted = true;
-    void requestHealthKitSignals()
-      .then(() => {
-        if (mounted) void refetchHealthSignals();
-      })
-      .catch(() => {
-        // Simulator and denied HealthKit permissions should not block Home.
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [refetchHealthSignals]);
 
   const goalStatus = buildGoalStatus(data);
   const dimensions = useMemo(
