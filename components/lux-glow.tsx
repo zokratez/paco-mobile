@@ -19,7 +19,6 @@ import Animated, {
   Easing,
   useDerivedValue,
   useSharedValue,
-  withDelay,
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
@@ -29,8 +28,8 @@ type GlowMaterial = "hero" | "slim" | "tile";
 type GlowFrameProps = {
   activeState?: GlowEvent;
   children: React.ReactNode;
-  gleamDelayMs?: number;
   gleamDurationMs?: number;
+  gleamPhase?: number;
   material?: GlowMaterial;
   radius: number;
   style?: StyleProp<ViewStyle>;
@@ -39,8 +38,8 @@ type GlowFrameProps = {
 const MATERIALS = {
   hero: {
     border: "rgba(247,235,218,0.18)",
-    gleamDelayMs: 0,
     gleamDurationMs: 13000,
+    gleamPhase: 0,
     highlightColor: "rgba(255,247,233,0.06)",
     highlightOpacity: 0.6,
     highlightPressOpacity: 1,
@@ -53,8 +52,8 @@ const MATERIALS = {
   },
   slim: {
     border: "rgba(247,235,218,0.2)",
-    gleamDelayMs: 3400,
     gleamDurationMs: 13000,
+    gleamPhase: 3400 / 13000,
     highlightColor: "rgba(255,247,233,0.07)",
     highlightOpacity: 0.55,
     highlightPressOpacity: 1,
@@ -67,8 +66,8 @@ const MATERIALS = {
   },
   tile: {
     border: "rgba(247,235,218,0.13)",
-    gleamDelayMs: 0,
     gleamDurationMs: 9000,
+    gleamPhase: 0,
     highlightColor: "rgba(255,247,233,0.05)",
     highlightOpacity: 0.5,
     highlightPressOpacity: 1,
@@ -81,8 +80,8 @@ const MATERIALS = {
   },
 } as const satisfies Record<GlowMaterial, {
   border: string;
-  gleamDelayMs: number;
   gleamDurationMs: number;
+  gleamPhase: number;
   highlightColor: string;
   highlightOpacity: number;
   highlightPressOpacity: number;
@@ -97,8 +96,8 @@ const MATERIALS = {
 export function GlowFrame({
   activeState = "default",
   children,
-  gleamDelayMs,
   gleamDurationMs,
+  gleamPhase,
   material = "tile",
   radius,
   style,
@@ -109,7 +108,8 @@ export function GlowFrame({
   const angle = useSharedValue<number>(0);
   const highlightOpacity = useSharedValue<number>(spec.highlightOpacity);
   const durationMs = gleamDurationMs ?? spec.gleamDurationMs;
-  const delayMs = gleamDelayMs ?? spec.gleamDelayMs;
+  const initialPhase = gleamPhase ?? spec.gleamPhase;
+  const initialAngle = initialPhase * 360;
 
   useEffect(() => {
     let alive = true;
@@ -124,17 +124,14 @@ export function GlowFrame({
   }, []);
 
   useEffect(() => {
-    angle.value = 0;
+    angle.value = initialAngle;
     if (reduceMotion) return;
-    angle.value = withDelay(
-      delayMs,
-      withRepeat(
-        withTiming(360, { duration: durationMs, easing: Easing.linear }),
-        -1,
-        false,
-      ),
+    angle.value = withRepeat(
+      withTiming(initialAngle + 360, { duration: durationMs, easing: Easing.linear }),
+      -1,
+      false,
     );
-  }, [angle, delayMs, durationMs, reduceMotion]);
+  }, [angle, durationMs, initialAngle, reduceMotion]);
 
   useEffect(() => {
     const isPressing = activeState === "press";

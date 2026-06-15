@@ -471,7 +471,7 @@ function DimensionTile({
 }) {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [glowState, setGlowState] = useState<GlowEvent>("default");
-  const gleamSchedule = TILE_GLEAM_SCHEDULE[index % TILE_GLEAM_SCHEDULE.length];
+  const gleamSchedule = TILE_GLEAM_SCHEDULE[dimension.key] ?? TILE_GLEAM_SCHEDULE.bukowski;
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -503,8 +503,8 @@ function DimensionTile({
     >
       <GlowFrame
         activeState={glowState}
-        gleamDelayMs={gleamSchedule.delayMs}
         gleamDurationMs={gleamSchedule.durationMs}
+        gleamPhase={gleamSchedule.phase}
         material="tile"
         radius={15}
         style={styles.dimensionGlowFrame}
@@ -586,11 +586,13 @@ const STATUS_COLORS_FOR_TILE = {
   red: "#C25E4C",
 } as const;
 
-const TILE_GLEAM_SCHEDULE = [
-  { delayMs: 0, durationMs: 9000 },
-  { delayMs: 3400, durationMs: 11000 },
-  { delayMs: 6100, durationMs: 12000 },
-] as const;
+const TILE_GLEAM_SCHEDULE: Record<string, { durationMs: number; phase: number }> = {
+  bukowski: { durationMs: 14000, phase: 0.07 },
+  diet: { durationMs: 9000, phase: 0.62 },
+  peptides: { durationMs: 12000, phase: 0.85 },
+  steps: { durationMs: 11000, phase: 0.18 },
+  weight: { durationMs: 10000, phase: 0.4 },
+};
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (

@@ -124,8 +124,8 @@ export function GoalPill({
   const content = (
     <GlowFrame
       activeState={glowState}
-      gleamDelayMs={isHero ? 0 : 3400}
       gleamDurationMs={13000}
+      gleamPhase={isHero ? 0 : 3400 / 13000}
       material={isHero ? "hero" : "slim"}
       radius={isHero ? 20 : 16}
       style={isHero ? styles.heroGlow : styles.slimGlow}
