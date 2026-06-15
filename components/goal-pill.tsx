@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -13,6 +12,7 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import type { GlowEvent } from "react-native-animated-glow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,11 +28,27 @@ const BG = "#0D0A09";
 const INK = "#E9E1D6";
 const MUTED = "#9A8F7E";
 const RIM = "rgba(247,235,218,0.18)";
-const GLASS = "rgba(8,6,5,0.50)";
+const HERO_GLASS = "rgba(8,6,5,0.50)";
+const SLIM_GLASS = "rgba(8,6,5,0.46)";
 const STATUS_COLORS = {
   green: "#76A45F",
   amber: "#D49E4C",
   red: "#C25E4C",
+} as const;
+const STATUS_BG = {
+  green: "rgba(118,164,95,0.18)",
+  amber: "rgba(212,158,76,0.18)",
+  red: "rgba(194,94,76,0.2)",
+} as const;
+const STATUS_BORDER = {
+  green: "rgba(118,164,95,0.55)",
+  amber: "rgba(212,158,76,0.55)",
+  red: "rgba(194,94,76,0.58)",
+} as const;
+const STATUS_SHADOW = {
+  green: 0.34,
+  amber: 0.34,
+  red: 0.38,
 } as const;
 const STATUS_GLYPHS = {
   green: "✓",
@@ -108,37 +124,57 @@ export function GoalPill({
   const content = (
     <GlowFrame
       activeState={glowState}
-      delayIndex={isHero ? 0 : 3}
+      gleamDelayMs={isHero ? 0 : 3400}
+      gleamDurationMs={13000}
+      material={isHero ? "hero" : "slim"}
       radius={isHero ? 20 : 16}
       style={isHero ? styles.heroGlow : styles.slimGlow}
     >
-      <Pressable
-        onHoverIn={() => setGlowState("hover")}
-        onHoverOut={() => setGlowState("default")}
-        onPress={onPress}
-        onPressIn={() => setGlowState("press")}
-        onPressOut={() => setGlowState("default")}
-        style={({ pressed }) => [
+      <View
+        accessibilityLabel={`Mi meta, ${progress.goal}, ${progress.value}`}
+        accessibilityRole="button"
+        accessible
+        style={[
           styles.shell,
           isHero ? styles.hero : styles.slim,
-          pressed && styles.pressed,
+          {
+            borderColor: isHero ? RIM : "rgba(247,235,218,0.2)",
+            shadowOffset: { width: 0, height: isHero ? 14 : 12 },
+            shadowRadius: isHero ? 34 : 30,
+          },
         ]}
       >
-        <BlurView intensity={isHero ? 38 : 34} tint="dark" style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={styles.tint} />
-        <View pointerEvents="none" style={styles.rim} />
+        <BlurView intensity={isHero ? 38 : 32} tint="dark" style={StyleSheet.absoluteFill} />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.tint,
+            { backgroundColor: isHero ? HERO_GLASS : SLIM_GLASS },
+          ]}
+        />
+        <View
+          pointerEvents="none"
+          style={[
+            styles.rim,
+            {
+              borderColor: isHero ? RIM : "rgba(247,235,218,0.2)",
+              borderRadius: isHero ? 20 : 16,
+            },
+          ]}
+        />
         <View
           style={[
             styles.statusGlyph,
             {
-              borderColor: status === "green" ? "rgba(255, 244, 230, 0.28)" : statusColor,
+              backgroundColor: STATUS_BG[status],
+              borderColor: STATUS_BORDER[status],
               shadowColor: statusColor,
-              shadowOpacity: status === "green" ? 0.12 : 0.68,
+              shadowOpacity: STATUS_SHADOW[status],
             },
             isHero && styles.statusGlyphHero,
           ]}
         >
-          <Text style={[styles.statusGlyphText, { color: status === "green" ? MUTED : statusColor }]}>
+          <Text style={[styles.statusGlyphText, { color: statusColor }]}>
             {STATUS_GLYPHS[status]}
           </Text>
         </View>
@@ -161,18 +197,30 @@ export function GoalPill({
             </Text>
           </View>
         )}
-      </Pressable>
+      </View>
     </GlowFrame>
   );
 
-  return <DraggableShell variant={variant}>{content}</DraggableShell>;
+  return (
+    <DraggableShell
+      onInteractionState={setGlowState}
+      onTap={onPress}
+      variant={variant}
+    >
+      {content}
+    </DraggableShell>
+  );
 }
 
 function DraggableShell({
   children,
+  onInteractionState,
+  onTap,
   variant,
 }: {
   children: React.ReactNode;
+  onInteractionState: (state: GlowEvent) => void;
+  onTap?: () => void;
   variant: GoalPillVariant;
 }) {
   const insets = useSafeAreaInsets();
@@ -184,6 +232,7 @@ function DraggableShell({
   const translateY = useSharedValue(defaultY);
   const startX = useSharedValue(defaultX);
   const startY = useSharedValue(defaultY);
+  const gestureScale = useSharedValue(1);
   const storageKey = `${PILL_STORAGE_KEY}.${variant}`;
 
   const bounds = useMemo(() => {
@@ -228,15 +277,26 @@ function DraggableShell({
     };
   }, [height, insets.bottom, insets.top, storageKey, translateX, translateY, width]);
 
-  const gesture = useMemo(
-    () =>
-      Gesture.Pan()
+  const gesture = useMemo(() => {
+    const activate = () => {
+      onInteractionState("press");
+    };
+    const deactivate = () => {
+      onInteractionState("default");
+    };
+    const triggerTap = () => {
+      onTap?.();
+    };
+
+    const pan = Gesture.Pan()
         .hitSlop(8)
-        .minDistance(3)
+        .minDistance(4)
         .shouldCancelWhenOutside(false)
         .onBegin(() => {
           startX.value = translateX.value;
           startY.value = translateY.value;
+          gestureScale.value = withTiming(isHero ? 0.995 : 1.03, { duration: 120 });
+          runOnJS(activate)();
         })
         .onUpdate((event) => {
           translateX.value = Math.min(
@@ -252,12 +312,49 @@ function DraggableShell({
           translateX.value = Math.min(bounds.maxX, Math.max(bounds.minX, translateX.value));
           translateY.value = Math.min(bounds.maxY, Math.max(bounds.minY, translateY.value));
           runOnJS(persistPosition)(translateX.value, translateY.value);
-        }),
-    [bounds.maxX, bounds.maxY, bounds.minX, bounds.minY, startX, startY, translateX, translateY],
-  );
+        })
+        .onFinalize(() => {
+          gestureScale.value = withTiming(1, { duration: 160 });
+          runOnJS(deactivate)();
+        });
+
+    const tap = Gesture.Tap()
+      .hitSlop(8)
+      .maxDistance(5)
+      .onBegin(() => {
+        gestureScale.value = withTiming(isHero ? 0.995 : 1.03, { duration: 120 });
+        runOnJS(activate)();
+      })
+      .onEnd((_event, success) => {
+        if (success) runOnJS(triggerTap)();
+      })
+      .onFinalize(() => {
+        gestureScale.value = withTiming(1, { duration: 160 });
+        runOnJS(deactivate)();
+      });
+
+    return Gesture.Exclusive(pan, tap);
+  }, [
+    bounds.maxX,
+    bounds.maxY,
+    bounds.minX,
+    bounds.minY,
+    gestureScale,
+    isHero,
+    onInteractionState,
+    onTap,
+    startX,
+    startY,
+    translateX,
+    translateY,
+  ]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }, { translateY: translateY.value }],
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: gestureScale.value },
+    ],
   }));
 
   return (
@@ -281,16 +378,14 @@ const styles = StyleSheet.create({
   },
   shell: {
     alignItems: "center",
-    backgroundColor: GLASS,
+    backgroundColor: "transparent",
     borderColor: RIM,
     borderRadius: 18,
     borderWidth: 1,
     flexDirection: "row",
     overflow: "hidden",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.5,
-    shadowRadius: 34,
   },
   heroGlow: {
     width: "100%",
@@ -315,20 +410,14 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     width: 188,
   },
-  pressed: {
-    opacity: 0.93,
-    shadowOpacity: 0.28,
-    transform: [{ scale: 0.975 }],
-  },
   tint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(8,6,5,0.18)",
   },
   rim: {
     ...StyleSheet.absoluteFillObject,
     borderColor: RIM,
     borderRadius: 20,
-    borderTopColor: "rgba(247,235,218,0.34)",
+    borderTopColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
   },
   statusGlyph: {
@@ -389,7 +478,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   subline: {
-    color: MUTED,
+    color: INK,
     fontSize: 12,
     fontWeight: "500",
     marginTop: 3,

@@ -161,13 +161,11 @@ export function HomeScreen() {
         </View>
       )}
       <View style={styles.content}>{content}</View>
-      {screen !== "today" && screen !== "scanner" && (
-        <GoalPill
-          data={userContext.data}
-          onPress={() => setScreen("today")}
-          variant="slim"
-        />
-      )}
+      <GoalPill
+        data={userContext.data}
+        onPress={() => setScreen("today")}
+        variant="slim"
+      />
     </View>
   );
 }
@@ -208,12 +206,16 @@ function TodayContent({
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.goalHomeContent}>
-        <Image
-          accessibilityLabel="PACO"
-          resizeMode="contain"
-          source={require("../assets/paco-logo.png")}
-          style={styles.wordmarkSlot}
-        />
+        <View accessibilityLabel="PACO" accessible style={styles.wordmarkWrap}>
+          <View pointerEvents="none" style={styles.wordmarkMask}>
+            <Image
+              resizeMode="contain"
+              source={require("../assets/paco-logo.png")}
+              style={styles.wordmarkSlot}
+            />
+          </View>
+          <View pointerEvents="none" style={styles.wordmarkDot} />
+        </View>
 
         {isLoading && (
           <View style={styles.goalLoadingCard}>
@@ -469,6 +471,7 @@ function DimensionTile({
 }) {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [glowState, setGlowState] = useState<GlowEvent>("default");
+  const gleamSchedule = TILE_GLEAM_SCHEDULE[index % TILE_GLEAM_SCHEDULE.length];
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -500,11 +503,15 @@ function DimensionTile({
     >
       <GlowFrame
         activeState={glowState}
-        delayIndex={index + 1}
+        gleamDelayMs={gleamSchedule.delayMs}
+        gleamDurationMs={gleamSchedule.durationMs}
+        material="tile"
         radius={15}
         style={styles.dimensionGlowFrame}
       >
         <Pressable
+          accessibilityLabel={`${dimension.name}, ${dimension.metric}. ${dimension.subline}`}
+          accessibilityRole="button"
           delayLongPress={220}
           onHoverIn={() => setGlowState("hover")}
           onHoverOut={() => setGlowState("default")}
@@ -521,7 +528,7 @@ function DimensionTile({
           style={({ pressed }) => [styles.dimensionTile, pressed && styles.dimensionTilePressed]}
         >
           <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
-          <View pointerEvents="none" style={styles.dimensionTileTint} />
+          <View pointerEvents="none" style={styles.dimensionTileFill} />
           <View pointerEvents="none" style={styles.dimensionTileRim} />
           <View style={styles.dimensionTop}>
             <Text style={styles.dimensionName}>{dimension.name}</Text>
@@ -535,7 +542,7 @@ function DimensionTile({
               ]}
             />
           </View>
-          <Text numberOfLines={1} style={[styles.dimensionMetric, { color: dimension.accent }]}>
+          <Text numberOfLines={1} style={styles.dimensionMetric}>
             {dimension.metric}
           </Text>
           <Text numberOfLines={dimension.wide ? 2 : 2} style={styles.dimensionSubline}>
@@ -578,6 +585,12 @@ const STATUS_COLORS_FOR_TILE = {
   amber: "#D49E4C",
   red: "#C25E4C",
 } as const;
+
+const TILE_GLEAM_SCHEDULE = [
+  { delayMs: 0, durationMs: 9000 },
+  { delayMs: 3400, durationMs: 11000 },
+  { delayMs: 6100, durationMs: 12000 },
+] as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
@@ -1068,11 +1081,35 @@ const styles = StyleSheet.create({
   heroWrap: {
     marginBottom: 24,
   },
-  wordmarkSlot: {
+  wordmarkWrap: {
     height: 30,
     marginBottom: 14,
     marginHorizontal: 2,
+    position: "relative",
     width: 82,
+  },
+  wordmarkMask: {
+    height: 30,
+    overflow: "hidden",
+    width: 58,
+  },
+  wordmarkSlot: {
+    height: 30,
+    tintColor: "#FFFFFF",
+    width: 69,
+  },
+  wordmarkDot: {
+    backgroundColor: "#C99B6A",
+    borderRadius: 999,
+    height: 7,
+    left: 58,
+    position: "absolute",
+    shadowColor: "#C99B6A",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 5,
+    top: 14,
+    width: 7,
   },
   goalLoadingCard: {
     alignItems: "center",
@@ -1085,7 +1122,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   goalLoadingText: {
-    color: "#A99685",
+    color: "#E9E1D6",
     fontSize: 14,
     fontWeight: "800",
   },
@@ -1108,7 +1145,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   dimensionTile: {
-    backgroundColor: "rgba(8,6,5,0.50)",
+    backgroundColor: "transparent",
     borderRadius: 15,
     borderColor: "rgba(247,235,218,0.13)",
     borderWidth: 1,
@@ -1121,19 +1158,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 34,
   },
-  dimensionTileTint: {
+  dimensionTileFill: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(8,6,5,0.18)",
+    backgroundColor: "#000000",
   },
   dimensionTileRim: {
     ...StyleSheet.absoluteFillObject,
     borderColor: "rgba(247,235,218,0.13)",
     borderRadius: 15,
-    borderTopColor: "rgba(247,235,218,0.20)",
+    borderTopColor: "rgba(255,255,255,0.05)",
     borderWidth: 1,
   },
   dimensionTilePressed: {
-    opacity: 0.86,
     transform: [{ scale: 0.985 }],
   },
   dimensionTop: {
@@ -1156,20 +1192,21 @@ const styles = StyleSheet.create({
     width: 7,
   },
   dimensionMetric: {
+    color: "#E9E1D6",
     fontSize: 13.5,
     fontWeight: "600",
     letterSpacing: -0.2,
     marginTop: 9,
   },
   dimensionSubline: {
-    color: "#A99685",
+    color: "#E9E1D6",
     fontSize: 11,
     fontWeight: "500",
     lineHeight: 14,
     marginTop: 7,
   },
   healthIntentLine: {
-    color: "#DCC3A9",
+    color: "#E9E1D6",
     fontSize: 12,
     fontWeight: "800",
     lineHeight: 17,
@@ -1180,7 +1217,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   periodicosLabel: {
-    color: "#A99685",
+    color: "#9A8F7E",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 2,
@@ -1199,7 +1236,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
   },
   periodicoTitle: {
-    color: "#DCD4C8",
+    color: "#E9E1D6",
     flex: 1,
     fontSize: 13,
     fontWeight: "500",

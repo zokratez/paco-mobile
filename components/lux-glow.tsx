@@ -1,11 +1,12 @@
 import {
   Canvas,
+  Group,
   RadialGradient,
   RoundedRect,
   SweepGradient,
   vec,
 } from "@shopify/react-native-skia";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AccessibilityInfo,
   LayoutChangeEvent,
@@ -16,30 +17,99 @@ import {
 import type { GlowEvent } from "react-native-animated-glow";
 import Animated, {
   Easing,
-  useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
+  withDelay,
+  withRepeat,
   withTiming,
 } from "react-native-reanimated";
+
+type GlowMaterial = "hero" | "slim" | "tile";
 
 type GlowFrameProps = {
   activeState?: GlowEvent;
   children: React.ReactNode;
-  delayIndex?: number;
+  gleamDelayMs?: number;
+  gleamDurationMs?: number;
+  material?: GlowMaterial;
   radius: number;
   style?: StyleProp<ViewStyle>;
 };
 
+const MATERIALS = {
+  hero: {
+    border: "rgba(247,235,218,0.18)",
+    gleamDelayMs: 0,
+    gleamDurationMs: 13000,
+    highlightColor: "rgba(255,247,233,0.06)",
+    highlightOpacity: 0.6,
+    highlightPressOpacity: 1,
+    highlightRMultiplier: 0.9,
+    highlightStop: 0.66,
+    insetTop: "rgba(255,255,255,0.08)",
+    outerRim: "rgba(255,255,255,0.05)",
+    shadowRadius: 34,
+    shadowY: 14,
+  },
+  slim: {
+    border: "rgba(247,235,218,0.2)",
+    gleamDelayMs: 3400,
+    gleamDurationMs: 13000,
+    highlightColor: "rgba(255,247,233,0.07)",
+    highlightOpacity: 0.55,
+    highlightPressOpacity: 1,
+    highlightRMultiplier: 0.95,
+    highlightStop: 0.7,
+    insetTop: "rgba(255,255,255,0.08)",
+    outerRim: "rgba(255,255,255,0.05)",
+    shadowRadius: 30,
+    shadowY: 12,
+  },
+  tile: {
+    border: "rgba(247,235,218,0.13)",
+    gleamDelayMs: 0,
+    gleamDurationMs: 9000,
+    highlightColor: "rgba(255,247,233,0.05)",
+    highlightOpacity: 0.5,
+    highlightPressOpacity: 1,
+    highlightRMultiplier: 0.8,
+    highlightStop: 0.7,
+    insetTop: "rgba(255,255,255,0.05)",
+    outerRim: "rgba(255,255,255,0.05)",
+    shadowRadius: 34,
+    shadowY: 14,
+  },
+} as const satisfies Record<GlowMaterial, {
+  border: string;
+  gleamDelayMs: number;
+  gleamDurationMs: number;
+  highlightColor: string;
+  highlightOpacity: number;
+  highlightPressOpacity: number;
+  highlightRMultiplier: number;
+  highlightStop: number;
+  insetTop: string;
+  outerRim: string;
+  shadowRadius: number;
+  shadowY: number;
+}>;
+
 export function GlowFrame({
   activeState = "default",
   children,
-  delayIndex = 0,
+  gleamDelayMs,
+  gleamDurationMs,
+  material = "tile",
   radius,
   style,
 }: GlowFrameProps) {
+  const spec = MATERIALS[material];
   const [reduceMotion, setReduceMotion] = useState(false);
   const [layout, setLayout] = useState({ height: 0, width: 0 });
-  const [gleamAngle, setGleamAngle] = useState(delayIndex * 56);
-  const surfaceGlow = useSharedValue(0.2);
+  const angle = useSharedValue<number>(0);
+  const highlightOpacity = useSharedValue<number>(spec.highlightOpacity);
+  const durationMs = gleamDurationMs ?? spec.gleamDurationMs;
+  const delayMs = gleamDelayMs ?? spec.gleamDelayMs;
 
   useEffect(() => {
     let alive = true;
@@ -54,32 +124,34 @@ export function GlowFrame({
   }, []);
 
   useEffect(() => {
+    angle.value = 0;
     if (reduceMotion) return;
-
-    let frame = 0;
-    const duration = 9000 + delayIndex * 900;
-    const offset = delayIndex * 1700;
-    const startedAt = Date.now();
-    const tick = () => {
-      const elapsed = Date.now() - startedAt + offset;
-      setGleamAngle(((elapsed % duration) / duration) * 360);
-      frame = requestAnimationFrame(tick);
-    };
-
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [delayIndex, reduceMotion]);
+    angle.value = withDelay(
+      delayMs,
+      withRepeat(
+        withTiming(360, { duration: durationMs, easing: Easing.linear }),
+        -1,
+        false,
+      ),
+    );
+  }, [angle, delayMs, durationMs, reduceMotion]);
 
   useEffect(() => {
-    surfaceGlow.value = withTiming(activeState === "press" ? 0.6 : activeState === "hover" ? 0.42 : 0.2, {
-      duration: activeState === "press" ? 120 : 260,
+    const isPressing = activeState === "press";
+    const target =
+      isPressing
+        ? Math.min(0.9, spec.highlightOpacity + 0.35)
+        : activeState === "hover"
+          ? Math.min(1, spec.highlightOpacity + 0.28)
+          : spec.highlightOpacity;
+    highlightOpacity.value = withTiming(target, {
+      duration: isPressing ? 150 : 260,
       easing: Easing.out(Easing.cubic),
     });
-  }, [activeState, surfaceGlow]);
+  }, [activeState, highlightOpacity, spec.highlightOpacity, spec.highlightPressOpacity]);
 
-  const surfaceGlowStyle = useAnimatedStyle(() => ({
-    opacity: surfaceGlow.value,
-  }));
+  const gleamStart = useDerivedValue(() => angle.value);
+  const gleamEnd = useDerivedValue(() => angle.value + 360);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { height, width } = event.nativeEvent.layout;
@@ -91,28 +163,48 @@ export function GlowFrame({
   };
 
   const canDraw = layout.width > 2 && layout.height > 2;
+  const frameStyle = useMemo(
+    () => ({
+      shadowOffset: { width: 0, height: spec.shadowY },
+      shadowOpacity: 0.5,
+      shadowRadius: spec.shadowRadius,
+    }),
+    [spec.shadowRadius, spec.shadowY],
+  );
 
   return (
-    <Animated.View onLayout={onLayout} style={[styles.frame, style]}>
+    <Animated.View onLayout={onLayout} style={[styles.frame, frameStyle, style]}>
       {children}
       {canDraw && (
         <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Group opacity={highlightOpacity as unknown as number}>
+            <RoundedRect
+              height={layout.height}
+              r={radius}
+              width={layout.width}
+              x={0}
+              y={0}
+            >
+              <RadialGradient
+                c={vec(layout.width / 2, 0)}
+                colors={[spec.highlightColor, "rgba(255,247,233,0)"]}
+                positions={[0, spec.highlightStop]}
+                r={Math.max(layout.width * 0.6, layout.height * spec.highlightRMultiplier)}
+              />
+            </RoundedRect>
+          </Group>
           <RoundedRect
-            height={layout.height}
+            color={spec.outerRim}
+            height={layout.height - 0.5}
             r={radius}
-            width={layout.width}
-            x={0}
-            y={0}
-          >
-            <RadialGradient
-              c={vec(layout.width / 2, 0)}
-              colors={["rgba(255,247,233,0.06)", "rgba(255,247,233,0)"]}
-              positions={[0, 0.66]}
-              r={Math.max(layout.width * 0.7, layout.height * 0.9)}
-            />
-          </RoundedRect>
+            strokeWidth={0.5}
+            style="stroke"
+            width={layout.width - 0.5}
+            x={0.25}
+            y={0.25}
+          />
           <RoundedRect
-            color="rgba(247,235,218,0.18)"
+            color={spec.border}
             height={layout.height - 1}
             r={radius}
             strokeWidth={1}
@@ -122,7 +214,7 @@ export function GlowFrame({
             y={0.5}
           />
           <RoundedRect
-            color="rgba(255,255,255,0.08)"
+            color={spec.insetTop}
             height={1}
             r={radius}
             width={layout.width - 4}
@@ -131,13 +223,13 @@ export function GlowFrame({
           />
           {!reduceMotion && (
             <RoundedRect
-              height={layout.height - 2}
+              height={layout.height - 1}
               r={radius}
-              strokeWidth={2}
+              strokeWidth={1.2}
               style="stroke"
-              width={layout.width - 2}
-              x={1}
-              y={1}
+              width={layout.width - 1}
+              x={0.5}
+              y={0.5}
             >
               <SweepGradient
                 c={vec(layout.width / 2, layout.height / 2)}
@@ -145,18 +237,17 @@ export function GlowFrame({
                   "rgba(255,249,236,0)",
                   "rgba(255,249,236,0)",
                   "rgba(255,249,236,0.85)",
-                  "rgba(255,249,236,0.28)",
+                  "rgba(255,249,236,0.2)",
                   "rgba(255,249,236,0)",
                 ]}
-                end={gleamAngle + 360}
-                positions={[0, 0.79, 0.84, 0.895, 1]}
-                start={gleamAngle}
+                end={gleamEnd as unknown as number}
+                positions={[0, 0.833, 0.95, 0.978, 1]}
+                start={gleamStart as unknown as number}
               />
             </RoundedRect>
           )}
         </Canvas>
       )}
-      <Animated.View pointerEvents="none" style={[styles.surfaceGlow, { borderRadius: radius }, surfaceGlowStyle]} />
     </Animated.View>
   );
 }
@@ -167,20 +258,5 @@ const styles = StyleSheet.create({
     overflow: "visible",
     position: "relative",
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.5,
-    shadowRadius: 34,
-  },
-  surfaceGlow: {
-    backgroundColor: "rgba(255,247,233,0.18)",
-    height: 42,
-    left: "16%",
-    position: "absolute",
-    right: "16%",
-    shadowColor: "#C99B6A",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.72,
-    shadowRadius: 22,
-    top: -8,
   },
 });
