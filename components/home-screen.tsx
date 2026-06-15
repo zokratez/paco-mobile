@@ -138,8 +138,8 @@ export function HomeScreen() {
             <Image
               accessibilityLabel="PACO"
               resizeMode="contain"
-              source={require("../assets/icon.png")}
-              style={styles.logoPlaceholder}
+              source={require("../assets/paco-logo.png")}
+              style={styles.logoMark}
             />
           </Pressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
@@ -208,7 +208,12 @@ function TodayContent({
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.goalHomeContent}>
-        <View style={styles.wordmarkSlot} />
+        <Image
+          accessibilityLabel="PACO"
+          resizeMode="contain"
+          source={require("../assets/paco-logo.png")}
+          style={styles.wordmarkSlot}
+        />
 
         {isLoading && (
           <View style={styles.goalLoadingCard}>
@@ -1007,19 +1012,10 @@ const styles = StyleSheet.create({
   homeButton: {
     alignSelf: "flex-start",
   },
-  logoPlaceholder: {
-    borderRadius: 14,
-    height: 34,
+  logoMark: {
+    height: 24,
     opacity: 0.92,
-    width: 34,
-  },
-  homeLogoPlaceholder: {
-    alignSelf: "center",
-    borderRadius: 18,
-    height: 42,
-    marginBottom: 28,
-    opacity: 0.92,
-    width: 42,
+    width: 78,
   },
   homeButtonText: {
     color: COLORS.brass,
@@ -1069,9 +1065,10 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   wordmarkSlot: {
-    height: 33,
+    height: 30,
     marginBottom: 14,
     marginHorizontal: 2,
+    width: 82,
   },
   goalLoadingCard: {
     alignItems: "center",
