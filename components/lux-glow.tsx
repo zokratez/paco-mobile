@@ -233,12 +233,16 @@ export function GlowFrame({
                 colors={[
                   "rgba(255,249,236,0)",
                   "rgba(255,249,236,0)",
-                  "rgba(255,249,236,0.85)",
-                  "rgba(255,249,236,0.2)",
+                  "rgba(255,249,236,0.15)",
+                  "rgba(255,249,236,0.55)",
+                  "rgba(255,249,236,0.9)",
+                  "rgba(255,249,236,0.55)",
+                  "rgba(255,249,236,0.15)",
+                  "rgba(255,249,236,0)",
                   "rgba(255,249,236,0)",
                 ]}
                 end={gleamEnd as unknown as number}
-                positions={[0, 0.833, 0.95, 0.978, 1]}
+                positions={[0, 0.72, 0.8, 0.87, 0.92, 0.95, 0.98, 1, 1]}
                 start={gleamStart as unknown as number}
               />
             </RoundedRect>
