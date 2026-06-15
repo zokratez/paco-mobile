@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   PanResponder,
   Pressable,
@@ -11,9 +10,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import type { GlowEvent } from "react-native-animated-glow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { UserContextData } from "../contexts/user-context";
+import { GlowFrame } from "./lux-glow";
 
 export type GoalStatus = "green" | "amber" | "red";
 type GoalPillVariant = "hero" | "slim";
@@ -96,104 +97,68 @@ export function GoalPill({
   const status = forcedStatus ?? buildGoalStatus(data);
   const progress = goalProgress(data);
   const statusColor = STATUS_COLORS[status];
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const gleam = useRef(new Animated.Value(0)).current;
+  const [glowState, setGlowState] = useState<GlowEvent>("default");
   const statusLabel = progress.value.split("·")[1]?.trim() ?? "en camino";
-
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (alive) setReduceMotion(enabled);
-    });
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    gleam.setValue(0);
-    const animation = Animated.loop(
-      Animated.timing(gleam, {
-        duration: variant === "hero" ? 12000 : 9400,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [gleam, reduceMotion, variant]);
-
-  const rotate = gleam.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
   const isHero = variant === "hero";
 
   const content = (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.shell,
-        isHero ? styles.hero : styles.slim,
-        pressed && styles.pressed,
-      ]}
+    <GlowFrame
+      activeState={glowState}
+      delayIndex={isHero ? 0 : 3}
+      radius={isHero ? 20 : 16}
+      style={isHero ? styles.heroGlow : styles.slimGlow}
     >
-      <BlurView intensity={48} tint="dark" style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={styles.tint} />
-      <View pointerEvents="none" style={styles.rim} />
-      {!reduceMotion && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.gleamOrbit,
-            {
-              transform: [{ rotate }],
-            },
-          ]}
-        >
-          <View style={[styles.gleamDot, isHero ? styles.gleamDotHero : styles.gleamDotSlim]} />
-        </Animated.View>
-      )}
-      <View
-        style={[
-          styles.statusGlyph,
-          {
-            borderColor: status === "green" ? "rgba(255, 244, 230, 0.28)" : statusColor,
-            shadowColor: statusColor,
-            shadowOpacity: status === "green" ? 0.12 : 0.68,
-          },
-          isHero && styles.statusGlyphHero,
+      <Pressable
+        onHoverIn={() => setGlowState("hover")}
+        onHoverOut={() => setGlowState("default")}
+        onPress={onPress}
+        onPressIn={() => setGlowState("press")}
+        onPressOut={() => setGlowState("default")}
+        style={({ pressed }) => [
+          styles.shell,
+          isHero ? styles.hero : styles.slim,
+          pressed && styles.pressed,
         ]}
       >
-        <Text style={[styles.statusGlyphText, { color: status === "green" ? MUTED : statusColor }]}>
-          {STATUS_GLYPHS[status]}
-        </Text>
-      </View>
-      <View style={isHero ? styles.copy : styles.slimCopy}>
-        <Text style={isHero ? styles.label : styles.slimLabel}>Mi meta</Text>
-        <Text numberOfLines={isHero ? 1 : 1} style={isHero ? styles.heroGoal : styles.slimGoal}>
-          {progress.goal}
-        </Text>
-        {isHero && (
-          <>
+        <BlurView intensity={isHero ? 38 : 34} tint="dark" style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={styles.tint} />
+        <View pointerEvents="none" style={styles.rim} />
+        <View
+          style={[
+            styles.statusGlyph,
+            {
+              borderColor: status === "green" ? "rgba(255, 244, 230, 0.28)" : statusColor,
+              shadowColor: statusColor,
+              shadowOpacity: status === "green" ? 0.12 : 0.68,
+            },
+            isHero && styles.statusGlyphHero,
+          ]}
+        >
+          <Text style={[styles.statusGlyphText, { color: status === "green" ? MUTED : statusColor }]}>
+            {STATUS_GLYPHS[status]}
+          </Text>
+        </View>
+        <View style={isHero ? styles.copy : styles.slimCopy}>
+          <Text style={isHero ? styles.label : styles.slimLabel}>Mi meta</Text>
+          <Text numberOfLines={isHero ? 1 : 1} style={isHero ? styles.heroGoal : styles.slimGoal}>
+            {progress.goal}
+          </Text>
+          {isHero && (
             <Text numberOfLines={1} style={styles.subline}>
               {progress.subline}
             </Text>
-          </>
-        )}
-      </View>
-      {isHero && (
-        <View style={styles.heroPct}>
-          <Text style={styles.heroPctNumber}>{progress.percent}%</Text>
-          <Text numberOfLines={1} style={styles.heroPctCaption}>
-            {statusLabel}
-          </Text>
+          )}
         </View>
-      )}
-    </Pressable>
+        {isHero && (
+          <View style={styles.heroPct}>
+            <Text style={styles.heroPctNumber}>{progress.percent}%</Text>
+            <Text numberOfLines={1} style={styles.heroPctCaption}>
+              {statusLabel}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+    </GlowFrame>
   );
 
   if (isHero) return content;
@@ -284,6 +249,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 28,
   },
+  heroGlow: {
+    width: "100%",
+  },
+  slimGlow: {
+    width: 188,
+  },
   hero: {
     alignSelf: "center",
     borderRadius: 20,
@@ -316,28 +287,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderTopColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
-  },
-  gleamOrbit: {
-    height: 1,
-    left: "50%",
-    position: "absolute",
-    top: "50%",
-    width: 1,
-  },
-  gleamDot: {
-    backgroundColor: "rgba(255, 255, 255, 0.95)",
-    borderRadius: 4,
-    height: 8,
-    shadowColor: "#fff",
-    shadowOpacity: 0.9,
-    shadowRadius: 12,
-    width: 8,
-  },
-  gleamDotHero: {
-    transform: [{ translateX: 158 }],
-  },
-  gleamDotSlim: {
-    transform: [{ translateX: 80 }],
   },
   statusGlyph: {
     alignItems: "center",

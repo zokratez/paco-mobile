@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Animated,
   Image,
@@ -14,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import type { GlowEvent } from "react-native-animated-glow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 
@@ -22,6 +22,7 @@ import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
 import { buildGoalStatus, GoalPill, type GoalStatus } from "./goal-pill";
+import { GlowFrame } from "./lux-glow";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
@@ -462,42 +463,7 @@ function DimensionTile({
   onStartDrag: (key: string | null) => void;
 }) {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const gleam = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (alive) setReduceMotion(enabled);
-    });
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    gleam.setValue(0);
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.delay(index * 1600),
-        Animated.timing(gleam, {
-          duration: 11200,
-          toValue: 1,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [gleam, index, reduceMotion]);
-
-  const rotate = gleam.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
+  const [glowState, setGlowState] = useState<GlowEvent>("default");
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -527,41 +493,47 @@ function DimensionTile({
       ]}
       {...responder.panHandlers}
     >
-      <Pressable
-        delayLongPress={220}
-        onLongPress={() => onStartDrag(dimension.key)}
-        onPress={() => {
-          if (dimension.key === "steps") {
-            void onRequestHealthKit();
-            return;
-          }
-          if (dimension.key === "bukowski") onOpenFantasma(dimension.subline, data);
-        }}
-        style={({ pressed }) => [
-          styles.dimensionTile,
-          pressed && styles.dimensionTilePressed,
-          { borderColor: `${dimension.accent}88` },
-        ]}
+      <GlowFrame
+        activeState={glowState}
+        delayIndex={index + 1}
+        radius={15}
+        style={styles.dimensionGlowFrame}
       >
-        <BlurView intensity={34} tint="dark" style={StyleSheet.absoluteFill} />
-        <View pointerEvents="none" style={styles.dimensionTileTint} />
-        <View pointerEvents="none" style={styles.dimensionTileRim} />
-        {!reduceMotion && (
-          <Animated.View pointerEvents="none" style={[styles.tileGleamOrbit, { transform: [{ rotate }] }]}>
-            <View style={[styles.tileGleamDot, { backgroundColor: dimension.accent, shadowColor: dimension.accent }]} />
-          </Animated.View>
-        )}
-        <View style={styles.dimensionTop}>
-          <Text style={styles.dimensionName}>{dimension.name}</Text>
-          <View style={[styles.dimensionDot, { backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status] }]} />
-        </View>
-        <Text numberOfLines={1} style={[styles.dimensionMetric, { color: dimension.accent }]}>
-          {dimension.metric}
-        </Text>
-        <Text numberOfLines={dimension.wide ? 2 : 2} style={styles.dimensionSubline}>
-          {dimension.subline}
-        </Text>
-      </Pressable>
+        <Pressable
+          delayLongPress={220}
+          onHoverIn={() => setGlowState("hover")}
+          onHoverOut={() => setGlowState("default")}
+          onLongPress={() => onStartDrag(dimension.key)}
+          onPress={() => {
+            if (dimension.key === "steps") {
+              void onRequestHealthKit();
+              return;
+            }
+            if (dimension.key === "bukowski") onOpenFantasma(dimension.subline, data);
+          }}
+          onPressIn={() => setGlowState("press")}
+          onPressOut={() => setGlowState("default")}
+          style={({ pressed }) => [
+            styles.dimensionTile,
+            pressed && styles.dimensionTilePressed,
+            { borderColor: `${dimension.accent}88` },
+          ]}
+        >
+          <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+          <View pointerEvents="none" style={styles.dimensionTileTint} />
+          <View pointerEvents="none" style={styles.dimensionTileRim} />
+          <View style={styles.dimensionTop}>
+            <Text style={styles.dimensionName}>{dimension.name}</Text>
+            <View style={[styles.dimensionDot, { backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status] }]} />
+          </View>
+          <Text numberOfLines={1} style={[styles.dimensionMetric, { color: dimension.accent }]}>
+            {dimension.metric}
+          </Text>
+          <Text numberOfLines={dimension.wide ? 2 : 2} style={styles.dimensionSubline}>
+            {dimension.subline}
+          </Text>
+        </Pressable>
+      </GlowFrame>
     </Animated.View>
   );
 }
@@ -1124,6 +1096,9 @@ const styles = StyleSheet.create({
   dimensionTileWrap: {
     width: "48%",
   },
+  dimensionGlowFrame: {
+    width: "100%",
+  },
   dimensionTileWide: {
     width: "100%",
   },
@@ -1232,22 +1207,6 @@ const styles = StyleSheet.create({
     color: "#9A8F7E",
     fontSize: 10,
     fontWeight: "500",
-  },
-  tileGleamOrbit: {
-    height: 1,
-    left: "50%",
-    position: "absolute",
-    top: "50%",
-    width: 1,
-  },
-  tileGleamDot: {
-    borderRadius: 4,
-    height: 7,
-    opacity: 0.84,
-    shadowOpacity: 0.8,
-    shadowRadius: 12,
-    transform: [{ translateX: 78 }],
-    width: 7,
   },
   kicker: {
     color: COLORS.brass,
