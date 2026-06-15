@@ -2,14 +2,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { BlurView } from "expo-blur";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Animated,
-  PanResponder,
   Pressable,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
 import type { GlowEvent } from "react-native-animated-glow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,14 +24,14 @@ type GoalPillVariant = "hero" | "slim";
 
 const PILL_STORAGE_KEY = "paco.goal-pill.v3.position";
 const BG = "#0D0A09";
-const INK = "#F6EFE7";
-const MUTED = "#A99685";
-const RIM = "rgba(255, 244, 230, 0.34)";
-const GLASS = "rgba(8, 6, 5, 0.46)";
+const INK = "#E9E1D6";
+const MUTED = "#9A8F7E";
+const RIM = "rgba(247,235,218,0.18)";
+const GLASS = "rgba(8,6,5,0.50)";
 const STATUS_COLORS = {
-  green: "#70D982",
-  amber: "#E3A74E",
-  red: "#FF6F6F",
+  green: "#76A45F",
+  amber: "#D49E4C",
+  red: "#C25E4C",
 } as const;
 const STATUS_GLYPHS = {
   green: "✓",
@@ -161,39 +164,58 @@ export function GoalPill({
     </GlowFrame>
   );
 
-  if (isHero) return content;
-
-  return <DraggableShell>{content}</DraggableShell>;
+  return <DraggableShell variant={variant}>{content}</DraggableShell>;
 }
 
-function DraggableShell({ children }: { children: React.ReactNode }) {
+function DraggableShell({
+  children,
+  variant,
+}: {
+  children: React.ReactNode;
+  variant: GoalPillVariant;
+}) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const pan = useRef(new Animated.ValueXY({ x: width - 194, y: height * 0.58 })).current;
-  const last = useRef({ x: width - 194, y: height * 0.58 });
+  const isHero = variant === "hero";
+  const defaultX = isHero ? 0 : width - 194;
+  const defaultY = isHero ? 0 : height * 0.58;
+  const translateX = useSharedValue(defaultX);
+  const translateY = useSharedValue(defaultY);
+  const startX = useSharedValue(defaultX);
+  const startY = useSharedValue(defaultY);
+  const last = useRef({ x: defaultX, y: defaultY });
+  const storageKey = `${PILL_STORAGE_KEY}.${variant}`;
 
   const clamp = (x: number, y: number) => {
-    const pillWidth = 178;
-    const pillHeight = 66;
-    const minX = 10;
-    const maxX = Math.max(minX, width - pillWidth - 10);
-    const minY = insets.top + 12;
-    const maxY = Math.max(minY, height - insets.bottom - pillHeight - 18);
+    const pillWidth = isHero ? width - 44 : 188;
+    const pillHeight = isHero ? 92 : 48;
+    const edge = 10;
+    const minX = isHero ? -(width - pillWidth - edge) : edge;
+    const maxX = isHero ? width - pillWidth - edge : Math.max(edge, width - pillWidth - edge);
+    const minY = isHero ? -(height * 0.26) : insets.top + 12;
+    const maxY = isHero
+      ? height - insets.bottom - pillHeight - height * 0.32
+      : Math.max(insets.top + 12, height - insets.bottom - pillHeight - 18);
     return {
       x: Math.min(maxX, Math.max(minX, x)),
       y: Math.min(maxY, Math.max(minY, y)),
     };
   };
 
+  const persistPosition = (x: number, y: number) => {
+    void AsyncStorage.setItem(storageKey, JSON.stringify({ x, y }));
+  };
+
   useEffect(() => {
     let alive = true;
-    void AsyncStorage.getItem(PILL_STORAGE_KEY).then((raw) => {
+    void AsyncStorage.getItem(storageKey).then((raw) => {
       if (!alive || !raw) return;
       try {
         const parsed = JSON.parse(raw) as { x: number; y: number };
         const next = clamp(parsed.x, parsed.y);
         last.current = next;
-        pan.setValue(next);
+        translateX.value = next.x;
+        translateY.value = next.y;
       } catch {
         // Ignore corrupt local position.
       }
@@ -201,31 +223,41 @@ function DraggableShell({ children }: { children: React.ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [height, insets.bottom, insets.top, pan, width]);
+  }, [height, insets.bottom, insets.top, storageKey, translateX, translateY, width]);
 
-  const responder = useMemo(
+  const gesture = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-        onPanResponderMove: (_, gesture) => {
-          const next = clamp(last.current.x + gesture.dx, last.current.y + gesture.dy);
-          pan.setValue(next);
-        },
-        onPanResponderRelease: (_, gesture) => {
-          const next = clamp(last.current.x + gesture.dx, last.current.y + gesture.dy);
-          last.current = next;
-          pan.setValue(next);
-          void AsyncStorage.setItem(PILL_STORAGE_KEY, JSON.stringify(next));
-        },
-      }),
-    [height, insets.bottom, insets.top, pan, width],
+      Gesture.Pan()
+        .runOnJS(true)
+        .minDistance(5)
+        .onBegin(() => {
+          startX.value = translateX.value;
+          startY.value = translateY.value;
+        })
+        .onUpdate((event) => {
+          const next = clamp(startX.value + event.translationX, startY.value + event.translationY);
+          translateX.value = next.x;
+          translateY.value = next.y;
+        })
+        .onEnd(() => {
+          const next = clamp(translateX.value, translateY.value);
+          translateX.value = next.x;
+          translateY.value = next.y;
+          persistPosition(next.x, next.y);
+        }),
+    [height, insets.bottom, insets.top, startX, startY, translateX, translateY, width],
   );
 
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }, { translateY: translateY.value }],
+  }));
+
   return (
-    <Animated.View style={[styles.float, { transform: pan.getTranslateTransform() }]} {...responder.panHandlers}>
-      {children}
-    </Animated.View>
+    <GestureDetector gesture={gesture}>
+      <Animated.View style={[isHero ? styles.heroDrag : styles.float, animatedStyle]}>
+        {children}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -235,6 +267,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     zIndex: 40,
+  },
+  heroDrag: {
+    zIndex: 10,
   },
   shell: {
     alignItems: "center",
@@ -283,9 +318,9 @@ const styles = StyleSheet.create({
   },
   rim: {
     ...StyleSheet.absoluteFillObject,
-    borderColor: "rgba(255, 244, 230, 0.42)",
+    borderColor: RIM,
     borderRadius: 20,
-    borderTopColor: "rgba(255, 255, 255, 0.72)",
+    borderTopColor: "rgba(247,235,218,0.34)",
     borderWidth: 1,
   },
   statusGlyph: {

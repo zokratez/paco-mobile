@@ -302,7 +302,7 @@ function buildGoalDimensions(
 
   return [
     {
-      accent: "#9A6B43",
+      accent: "#C99B6A",
       key: "diet",
       metric:
         proteinGap === null
@@ -320,7 +320,7 @@ function buildGoalDimensions(
             : "Proteína cubierta hoy",
     },
     {
-      accent: "#42D07E",
+      accent: "#76A45F",
       key: "steps",
       metric: health?.steps === null || health?.steps === undefined ? "Activa" : formatNumber(health.steps),
       name: "Pasos",
@@ -331,7 +331,7 @@ function buildGoalDimensions(
           : `Pulso ${Math.round(heart)} lpm`,
     },
     {
-      accent: "#E3A74E",
+      accent: "#D49E4C",
       key: "peptides",
       metric: data?.doseTodayName ?? data?.latestDoseName ?? "Pendiente",
       name: "Péptidos",
@@ -339,7 +339,7 @@ function buildGoalDimensions(
       subline: dosePending ? "Dosis pendiente — verifica tu plan" : `${data?.doseCountToday ?? 0} dosis registrada`,
     },
     {
-      accent: "#8F3E4B",
+      accent: "#C25E4C",
       key: "weight",
       metric: data?.latestWeightKg === null || data?.latestWeightKg === undefined ? "Sin dato" : `${data.latestWeightKg.toFixed(1)} kg`,
       name: "Peso",
@@ -350,7 +350,7 @@ function buildGoalDimensions(
           : `${weightDelta >= 0 ? "+" : "−"}${Math.abs(weightDelta).toFixed(1)} kg vs hace 7 días`,
     },
     {
-      accent: "#B990FF",
+      accent: "#C99B6A",
       key: "bukowski",
       metric: `${data?.streaks.doseDays7 ?? 0}/${data?.streaks.foodDays7 ?? 0}/${data?.sleepAvgHours === null || data?.sleepAvgHours === undefined ? 0 : Math.round(data.sleepAvgHours)}`,
       name: "Bukowski",
@@ -518,18 +518,22 @@ function DimensionTile({
           }}
           onPressIn={() => setGlowState("press")}
           onPressOut={() => setGlowState("default")}
-          style={({ pressed }) => [
-            styles.dimensionTile,
-            pressed && styles.dimensionTilePressed,
-            { borderColor: `${dimension.accent}88` },
-          ]}
+          style={({ pressed }) => [styles.dimensionTile, pressed && styles.dimensionTilePressed]}
         >
           <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
           <View pointerEvents="none" style={styles.dimensionTileTint} />
           <View pointerEvents="none" style={styles.dimensionTileRim} />
           <View style={styles.dimensionTop}>
             <Text style={styles.dimensionName}>{dimension.name}</Text>
-            <View style={[styles.dimensionDot, { backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status] }]} />
+            <View
+              style={[
+                styles.dimensionDot,
+                {
+                  backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status],
+                  shadowColor: STATUS_COLORS_FOR_TILE[dimension.status],
+                },
+              ]}
+            />
           </View>
           <Text numberOfLines={1} style={[styles.dimensionMetric, { color: dimension.accent }]}>
             {dimension.metric}
@@ -570,9 +574,9 @@ function PeriodicosRow() {
 }
 
 const STATUS_COLORS_FOR_TILE = {
-  green: "#70D982",
-  amber: "#E3A74E",
-  red: "#FF6F6F",
+  green: "#76A45F",
+  amber: "#D49E4C",
+  red: "#C25E4C",
 } as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -1104,8 +1108,9 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   dimensionTile: {
-    backgroundColor: "rgba(8, 6, 5, 0.46)",
+    backgroundColor: "#000000",
     borderRadius: 15,
+    borderColor: "rgba(247,235,218,0.13)",
     borderWidth: 1,
     minHeight: 108,
     overflow: "hidden",
@@ -1118,13 +1123,13 @@ const styles = StyleSheet.create({
   },
   dimensionTileTint: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(255, 244, 230, 0.045)",
+    backgroundColor: "rgba(255, 244, 230, 0.035)",
   },
   dimensionTileRim: {
     ...StyleSheet.absoluteFillObject,
-    borderColor: "rgba(255, 244, 230, 0.18)",
+    borderColor: "rgba(247,235,218,0.13)",
     borderRadius: 15,
-    borderTopColor: "rgba(255, 255, 255, 0.38)",
+    borderTopColor: "rgba(247,235,218,0.20)",
     borderWidth: 1,
   },
   dimensionTilePressed: {
