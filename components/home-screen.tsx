@@ -207,6 +207,8 @@ function TodayContent({
   return (
     <View style={styles.todayFrame}>
       <ScrollView contentContainerStyle={styles.goalHomeContent}>
+        <View style={styles.wordmarkSlot} />
+
         {isLoading && (
           <View style={styles.goalLoadingCard}>
             <ActivityIndicator color={COLORS.brass} />
@@ -565,29 +567,27 @@ function DimensionTile({
 }
 
 function PeriodicosRow() {
-  const titles = [
-    "Proteína primero en trayectos GLP-1",
-    "Caminar después de comer",
-    "Hidratación en día de dosis",
+  const items = [
+    { date: "hoy", title: "Retatrutida: titulación lenta, por qué importa" },
+    { date: "ayer", title: "Proteína y GLP-1: cuánto es suficiente" },
+    { date: "2 d", title: "Sueño y pérdida de grasa: la conexión" },
+    { date: "3 d", title: "Cagrilintida explicada en 3 minutos" },
+    { date: "4 d", title: "El mito de los 10 000 pasos" },
   ];
 
   return (
     <View style={styles.periodicosWrap}>
       <Text style={styles.periodicosLabel}>PERIÓDICOS</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.periodicosRow}
-      >
-        {titles.map((title, index) => (
-          <View key={title} style={styles.periodicoChip}>
-            <Text style={styles.periodicoIndex}>{String(index + 1).padStart(2, "0")}</Text>
+      <View>
+        {items.map((item) => (
+          <View key={item.title} style={styles.periodicoRow}>
             <Text numberOfLines={2} style={styles.periodicoTitle}>
-              {title}
+              {item.title}
             </Text>
+            <Text style={styles.periodicoDate}>{item.date}</Text>
           </View>
         ))}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -1083,9 +1083,9 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   goalHomeContent: {
-    paddingBottom: 120,
+    paddingBottom: 90,
     paddingHorizontal: 4,
-    paddingTop: 10,
+    paddingTop: 12,
   },
   todayContent: {
     paddingBottom: 120,
@@ -1094,7 +1094,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   heroWrap: {
-    marginBottom: 18,
+    marginBottom: 24,
+  },
+  wordmarkSlot: {
+    height: 33,
+    marginBottom: 14,
+    marginHorizontal: 2,
   },
   goalLoadingCard: {
     alignItems: "center",
@@ -1128,15 +1133,16 @@ const styles = StyleSheet.create({
   },
   dimensionTile: {
     backgroundColor: "rgba(8, 6, 5, 0.46)",
-    borderRadius: 26,
+    borderRadius: 15,
     borderWidth: 1,
-    minHeight: 128,
+    minHeight: 108,
     overflow: "hidden",
-    padding: 15,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 18 },
-    shadowOpacity: 0.28,
-    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
   },
   dimensionTileTint: {
     ...StyleSheet.absoluteFillObject,
@@ -1145,7 +1151,7 @@ const styles = StyleSheet.create({
   dimensionTileRim: {
     ...StyleSheet.absoluteFillObject,
     borderColor: "rgba(255, 244, 230, 0.18)",
-    borderRadius: 26,
+    borderRadius: 15,
     borderTopColor: "rgba(255, 255, 255, 0.38)",
     borderWidth: 1,
   },
@@ -1159,30 +1165,31 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   dimensionName: {
-    color: "#F6EFE7",
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 0.2,
+    color: "#9A8F7E",
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
   },
   dimensionDot: {
     borderRadius: 999,
-    height: 9,
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
-    width: 9,
+    height: 7,
+    shadowOpacity: 0.5,
+    shadowRadius: 7,
+    width: 7,
   },
   dimensionMetric: {
-    fontSize: 23,
-    fontWeight: "900",
-    letterSpacing: -0.5,
-    marginTop: 16,
+    fontSize: 13.5,
+    fontWeight: "600",
+    letterSpacing: -0.2,
+    marginTop: 9,
   },
   dimensionSubline: {
     color: "#A99685",
-    fontSize: 12,
-    fontWeight: "700",
-    lineHeight: 17,
-    marginTop: 9,
+    fontSize: 11,
+    fontWeight: "500",
+    lineHeight: 14,
+    marginTop: 7,
   },
   healthIntentLine: {
     color: "#DCC3A9",
@@ -1193,43 +1200,38 @@ const styles = StyleSheet.create({
     marginHorizontal: 3,
   },
   periodicosWrap: {
-    marginTop: 18,
+    marginTop: 24,
   },
   periodicosLabel: {
     color: "#A99685",
     fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 2.6,
-    marginBottom: 10,
-    marginLeft: 3,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginBottom: 11,
+    marginLeft: 2,
+    textTransform: "uppercase",
   },
-  periodicosRow: {
-    gap: 10,
-    paddingRight: 10,
-  },
-  periodicoChip: {
-    backgroundColor: "rgba(8, 6, 5, 0.42)",
-    borderColor: "rgba(255, 244, 230, 0.18)",
-    borderRadius: 22,
-    borderTopColor: "rgba(255, 255, 255, 0.34)",
-    borderWidth: 1,
-    minHeight: 76,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    width: 174,
-  },
-  periodicoIndex: {
-    color: "#A99685",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.4,
-    marginBottom: 6,
+  periodicoRow: {
+    alignItems: "center",
+    borderBottomColor: "rgba(247, 235, 218, 0.07)",
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+    paddingHorizontal: 2,
+    paddingVertical: 13,
   },
   periodicoTitle: {
-    color: "#F6EFE7",
+    color: "#DCD4C8",
+    flex: 1,
     fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
+    fontWeight: "500",
+    lineHeight: 17,
+  },
+  periodicoDate: {
+    color: "#9A8F7E",
+    fontSize: 10,
+    fontWeight: "500",
   },
   tileGleamOrbit: {
     height: 1,

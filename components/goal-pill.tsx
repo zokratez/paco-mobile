@@ -98,6 +98,7 @@ export function GoalPill({
   const statusColor = STATUS_COLORS[status];
   const [reduceMotion, setReduceMotion] = useState(false);
   const gleam = useRef(new Animated.Value(0)).current;
+  const statusLabel = progress.value.split("·")[1]?.trim() ?? "en camino";
 
   useEffect(() => {
     let alive = true;
@@ -171,20 +172,27 @@ export function GoalPill({
           {STATUS_GLYPHS[status]}
         </Text>
       </View>
-      <View style={styles.copy}>
-        <Text style={styles.label}>Mi meta</Text>
+      <View style={isHero ? styles.copy : styles.slimCopy}>
+        <Text style={isHero ? styles.label : styles.slimLabel}>Mi meta</Text>
         <Text numberOfLines={isHero ? 1 : 1} style={isHero ? styles.heroGoal : styles.slimGoal}>
           {progress.goal}
         </Text>
         {isHero && (
           <>
-            <Text style={styles.progress}>{progress.value}</Text>
             <Text numberOfLines={1} style={styles.subline}>
               {progress.subline}
             </Text>
           </>
         )}
       </View>
+      {isHero && (
+        <View style={styles.heroPct}>
+          <Text style={styles.heroPctNumber}>{progress.percent}%</Text>
+          <Text numberOfLines={1} style={styles.heroPctCaption}>
+            {statusLabel}
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 
@@ -267,7 +275,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: GLASS,
     borderColor: RIM,
-    borderRadius: 999,
+    borderRadius: 18,
     borderWidth: 1,
     flexDirection: "row",
     overflow: "hidden",
@@ -278,14 +286,20 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignSelf: "center",
-    minHeight: 72,
-    paddingHorizontal: 16,
-    width: "84%",
+    borderRadius: 20,
+    gap: 15,
+    minHeight: 74,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    width: "100%",
   },
   slim: {
-    minHeight: 62,
-    paddingHorizontal: 13,
-    width: 178,
+    borderRadius: 16,
+    minHeight: 40,
+    paddingLeft: 9,
+    paddingRight: 15,
+    paddingVertical: 7,
+    width: 188,
   },
   pressed: {
     opacity: 0.93,
@@ -299,7 +313,7 @@ const styles = StyleSheet.create({
   rim: {
     ...StyleSheet.absoluteFillObject,
     borderColor: "rgba(255, 244, 230, 0.42)",
-    borderRadius: 999,
+    borderRadius: 20,
     borderTopColor: "rgba(255, 255, 255, 0.72)",
     borderWidth: 1,
   },
@@ -320,7 +334,7 @@ const styles = StyleSheet.create({
     width: 8,
   },
   gleamDotHero: {
-    transform: [{ translateX: 118 }],
+    transform: [{ translateX: 158 }],
   },
   gleamDotSlim: {
     transform: [{ translateX: 80 }],
@@ -329,56 +343,83 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 999,
     borderWidth: 1,
-    height: 34,
+    height: 26,
     justifyContent: "center",
-    marginRight: 13,
+    marginRight: 12,
     shadowRadius: 12,
-    width: 34,
+    width: 26,
   },
   statusGlyphHero: {
-    height: 29,
-    marginRight: 11,
-    width: 29,
+    height: 44,
+    width: 44,
   },
   statusGlyphText: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "900",
   },
   copy: {
     flex: 1,
     minWidth: 0,
   },
+  slimCopy: {
+    alignItems: "baseline",
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+    minWidth: 0,
+  },
   label: {
     color: MUTED,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "900",
-    letterSpacing: 2.2,
+    letterSpacing: 2.4,
+    textTransform: "uppercase",
+  },
+  slimLabel: {
+    color: MUTED,
+    fontSize: 8.5,
+    fontWeight: "700",
+    letterSpacing: 2,
     textTransform: "uppercase",
   },
   heroGoal: {
     color: INK,
     fontSize: 21,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-    marginTop: 1,
+    fontWeight: "600",
+    letterSpacing: -0.4,
+    marginTop: 2,
   },
   slimGoal: {
     color: INK,
-    fontSize: 17,
-    fontWeight: "900",
+    fontSize: 13.5,
+    fontWeight: "600",
     letterSpacing: -0.2,
-    marginTop: 2,
-  },
-  progress: {
-    color: "#E7D4C1",
-    fontSize: 12,
-    fontWeight: "800",
     marginTop: 2,
   },
   subline: {
     color: MUTED,
-    fontSize: 11,
-    fontWeight: "700",
-    marginTop: 1,
+    fontSize: 12,
+    fontWeight: "500",
+    marginTop: 3,
+  },
+  heroPct: {
+    alignItems: "flex-end",
+    flexShrink: 0,
+  },
+  heroPctNumber: {
+    color: INK,
+    fontSize: 26,
+    fontWeight: "600",
+    letterSpacing: -1,
+    lineHeight: 28,
+  },
+  heroPctCaption: {
+    color: MUTED,
+    fontSize: 9,
+    fontWeight: "600",
+    letterSpacing: 1.5,
+    marginTop: 3,
+    maxWidth: 74,
+    textTransform: "uppercase",
   },
 });
