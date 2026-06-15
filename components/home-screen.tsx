@@ -1,8 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -12,15 +14,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
 
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import { buildGoalStatus, GoalPill, type GoalStatus } from "./goal-pill";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
-import { HealthKitSignals } from "./healthkit-signals";
+import { readHealthKitSignals, requestHealthKitSignals } from "../lib/healthkit";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -126,28 +130,42 @@ export function HomeScreen() {
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
-      <View style={styles.topNav}>
-        <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
-          <Text style={styles.homeButtonText}>PACO</Text>
-        </Pressable>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-          {logTabs.map((tab) => {
-            const active = screen === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setScreen(tab.key)}
-                style={[styles.tab, active && styles.tabActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {screen !== "today" && (
+        <View style={styles.topNav}>
+          <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
+            <Image
+              accessibilityLabel="PACO"
+              resizeMode="contain"
+              source={require("../assets/icon.png")}
+              style={styles.logoPlaceholder}
+            />
+          </Pressable>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+            {logTabs.map((tab) => {
+              const active = screen === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => setScreen(tab.key)}
+                  style={[styles.tab, active && styles.tabActive]}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
       <View style={styles.content}>{content}</View>
+      {screen !== "today" && screen !== "scanner" && (
+        <GoalPill
+          data={userContext.data}
+          onPress={() => setScreen("today")}
+          variant="slim"
+        />
+      )}
     </View>
   );
 }
@@ -172,21 +190,46 @@ function TodayContent({
   userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
+  const { data: healthSignals, refetch: refetchHealthSignals } = useQuery({
+    queryKey: ["healthkit-signals", "goal-home"],
+    queryFn: readHealthKitSignals,
+    retry: false,
+  });
+
+  useEffect(() => {
+    let mounted = true;
+    void requestHealthKitSignals()
+      .then(() => {
+        if (mounted) void refetchHealthSignals();
+      })
+      .catch(() => {
+        // Simulator and denied HealthKit permissions should not block Home.
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [refetchHealthSignals]);
+
+  const goalStatus = buildGoalStatus(data);
+  const dimensions = useMemo(
+    () => buildGoalDimensions(data, healthSignals),
+    [data, healthSignals],
+  );
 
   return (
     <View style={styles.todayFrame}>
-      <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.kicker}>PACO</Text>
-        <Text style={styles.title}>Today</Text>
-        <Text style={styles.subtitle}>
-          Native Step 2 starts with shared web data: logs written here appear in
-          pacopeptide.com too.
-        </Text>
+      <ScrollView contentContainerStyle={styles.goalHomeContent}>
+        <Image
+          accessibilityLabel="PACO"
+          resizeMode="contain"
+          source={require("../assets/icon.png")}
+          style={styles.homeLogoPlaceholder}
+        />
 
         {isLoading && (
-          <View style={styles.loadingCard}>
+          <View style={styles.goalLoadingCard}>
             <ActivityIndicator color={COLORS.brass} />
-            <Text style={styles.loadingText}>Loading your signals...</Text>
+            <Text style={styles.goalLoadingText}>Leyendo tu mapa...</Text>
           </View>
         )}
 
@@ -198,39 +241,23 @@ function TodayContent({
 
         {data && (
           <>
-            {alertsEnabled && (
-              <FantasmaObserver
+            <View style={styles.heroWrap}>
+              <GoalPill
                 data={data}
-                onPress={(observation) => onOpenFantasma(observation, data)}
-              />
-            )}
-            <View style={styles.grid}>
-              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
-              <Metric
-                label="Weight"
-                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
-              />
-              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
-              <Metric
-                label="Sleep avg"
-                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
+                onPress={() => {
+                  if (alertsEnabled) onOpenFantasma(fantasmaObservationFor(data), data);
+                }}
+                status={goalStatus}
+                variant="hero"
               />
             </View>
-            <HealthKitSignals caloriesIn={data.caloriesIn} />
-            <MacroTargets data={data} />
+            <DraggableDimensionGrid
+              data={data}
+              dimensions={dimensions}
+              onOpenFantasma={onOpenFantasma}
+            />
           </>
         )}
-
-        <View style={styles.statusCard}>
-          <Text style={styles.statusLabel}>Signed in</Text>
-          <Text style={styles.statusValue}>{userLabel}</Text>
-        </View>
-
-        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-          <Text style={styles.secondaryText}>Sign out</Text>
-        </Pressable>
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
@@ -239,6 +266,250 @@ function TodayContent({
     </View>
   );
 }
+
+type HealthSignalsLike = Awaited<ReturnType<typeof readHealthKitSignals>>;
+type Dimension = {
+  accent: string;
+  key: string;
+  metric: string;
+  name: string;
+  status: GoalStatus;
+  subline: string;
+  wide?: boolean;
+};
+
+function formatNumber(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("es-MX").format(Math.round(value));
+}
+
+function buildGoalDimensions(
+  data: UserContextData | undefined,
+  health: HealthSignalsLike | undefined,
+): Dimension[] {
+  const proteinTarget = data?.targets.proteinG ?? null;
+  const proteinGap =
+    data && proteinTarget !== null ? Math.max(0, Math.round(proteinTarget - data.proteinG)) : null;
+  const dosePending = Boolean(data && data.doseCountToday === 0);
+  const weightDelta = data?.windows.sevenDay.weightDeltaKg ?? null;
+  const heart = health?.heartRateBpm ?? null;
+  const observation = data ? fantasmaObservationFor(data) : "PACO espera una señal para leer el mapa.";
+
+  return [
+    {
+      accent: "#9A6B43",
+      key: "diet",
+      metric:
+        proteinGap === null
+          ? "—"
+          : proteinGap > 0
+            ? `${proteinGap} g`
+            : `${Math.round(data?.proteinG ?? 0)} g`,
+      name: "Dieta",
+      status: proteinGap === null ? "amber" : proteinGap > 0 ? "amber" : "green",
+      subline:
+        proteinGap === null
+          ? "Toca para registrar"
+          : proteinGap > 0
+            ? `Te faltan ${proteinGap} g de proteína`
+            : "Proteína cubierta hoy",
+    },
+    {
+      accent: "#42D07E",
+      key: "steps",
+      metric: formatNumber(health?.steps),
+      name: "Pasos",
+      status: health?.steps === null || health?.steps === undefined ? "amber" : health.steps >= 7000 ? "green" : "amber",
+      subline:
+        heart === null
+          ? "HealthKit activo en dispositivo real"
+          : `Pulso ${Math.round(heart)} lpm`,
+    },
+    {
+      accent: "#E3A74E",
+      key: "peptides",
+      metric: data?.doseTodayName ?? data?.latestDoseName ?? "—",
+      name: "Péptidos",
+      status: dosePending ? "red" : "green",
+      subline: dosePending ? "Dosis pendiente — verifica tu plan" : `${data?.doseCountToday ?? 0} dosis registrada`,
+    },
+    {
+      accent: "#8F3E4B",
+      key: "weight",
+      metric: data?.latestWeightKg === null || data?.latestWeightKg === undefined ? "—" : `${data.latestWeightKg.toFixed(1)} kg`,
+      name: "Peso",
+      status: data?.latestWeightKg === null || data?.latestWeightKg === undefined ? "amber" : "green",
+      subline:
+        weightDelta === null
+          ? "Toca para registrar"
+          : `${weightDelta >= 0 ? "+" : "−"}${Math.abs(weightDelta).toFixed(1)} kg vs hace 7 días`,
+    },
+    {
+      accent: "#B990FF",
+      key: "bukowski",
+      metric: `${data?.streaks.doseDays7 ?? 0}/${data?.streaks.foodDays7 ?? 0}/${data?.sleepAvgHours === null || data?.sleepAvgHours === undefined ? 0 : Math.round(data.sleepAvgHours)}`,
+      name: "Bukowski",
+      status: "amber",
+      subline: observation,
+      wide: true,
+    },
+  ];
+}
+
+const TILE_ORDER_KEY = "paco.goal-home.tile-order";
+
+function DraggableDimensionGrid({
+  data,
+  dimensions,
+  onOpenFantasma,
+}: {
+  data: UserContextData;
+  dimensions: Dimension[];
+  onOpenFantasma: (observation: string, context: UserContextData) => void;
+}) {
+  const [order, setOrder] = useState<string[]>([]);
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void AsyncStorage.getItem(TILE_ORDER_KEY).then((raw) => {
+      if (!alive || !raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setOrder(parsed.filter((item): item is string => typeof item === "string"));
+      } catch {
+        // Ignore corrupt local order.
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ordered = useMemo(() => {
+    const byKey = new Map(dimensions.map((item) => [item.key, item]));
+    return [
+      ...order.map((key) => byKey.get(key)).filter((item): item is Dimension => Boolean(item)),
+      ...dimensions.filter((item) => !order.includes(item.key)),
+    ];
+  }, [dimensions, order]);
+
+  const persistOrder = (next: string[]) => {
+    setOrder(next);
+    void AsyncStorage.setItem(TILE_ORDER_KEY, JSON.stringify(next));
+  };
+
+  function moveByDelta(key: string, dx: number, dy: number) {
+    const keys = ordered.map((item) => item.key);
+    const currentIndex = keys.indexOf(key);
+    if (currentIndex < 0) return;
+    const columnShift = Math.abs(dx) > 74 ? (dx > 0 ? 1 : -1) : 0;
+    const rowShift = Math.abs(dy) > 74 ? (dy > 0 ? 2 : -2) : 0;
+    const nextIndex = Math.max(0, Math.min(keys.length - 1, currentIndex + columnShift + rowShift));
+    if (nextIndex === currentIndex) return;
+    const next = [...keys];
+    const [removed] = next.splice(currentIndex, 1);
+    next.splice(nextIndex, 0, removed);
+    persistOrder(next);
+  }
+
+  return (
+    <View style={styles.dimensionGrid}>
+      {ordered.map((dimension) => (
+        <DimensionTile
+          data={data}
+          dimension={dimension}
+          isDragging={dragging === dimension.key}
+          key={dimension.key}
+          onDragEnd={moveByDelta}
+          onOpenFantasma={onOpenFantasma}
+          onStartDrag={setDragging}
+        />
+      ))}
+    </View>
+  );
+}
+
+function DimensionTile({
+  data,
+  dimension,
+  isDragging,
+  onDragEnd,
+  onOpenFantasma,
+  onStartDrag,
+}: {
+  data: UserContextData;
+  dimension: Dimension;
+  isDragging: boolean;
+  onDragEnd: (key: string, dx: number, dy: number) => void;
+  onOpenFantasma: (observation: string, context: UserContextData) => void;
+  onStartDrag: (key: string | null) => void;
+}) {
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: () => isDragging,
+        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+          useNativeDriver: false,
+        }),
+        onPanResponderRelease: (_, gesture) => {
+          onDragEnd(dimension.key, gesture.dx, gesture.dy);
+          onStartDrag(null);
+          Animated.spring(pan, {
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [dimension.key, isDragging, onDragEnd, onStartDrag, pan],
+  );
+
+  return (
+    <Animated.View
+      style={[
+        styles.dimensionTileWrap,
+        dimension.wide && styles.dimensionTileWide,
+        { transform: pan.getTranslateTransform() },
+        isDragging && styles.dimensionDragging,
+      ]}
+      {...responder.panHandlers}
+    >
+      <Pressable
+        delayLongPress={220}
+        onLongPress={() => onStartDrag(dimension.key)}
+        onPress={() => {
+          if (dimension.key === "bukowski") onOpenFantasma(dimension.subline, data);
+        }}
+        style={({ pressed }) => [
+          styles.dimensionTile,
+          pressed && styles.dimensionTilePressed,
+          { borderColor: `${dimension.accent}88` },
+        ]}
+      >
+        <BlurView intensity={34} tint="dark" style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={styles.dimensionTileTint} />
+        <View pointerEvents="none" style={styles.dimensionTileRim} />
+        <View style={styles.dimensionTop}>
+          <Text style={styles.dimensionName}>{dimension.name}</Text>
+          <View style={[styles.dimensionDot, { backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status] }]} />
+        </View>
+        <Text numberOfLines={1} style={[styles.dimensionMetric, { color: dimension.accent }]}>
+          {dimension.metric}
+        </Text>
+        <Text numberOfLines={dimension.wide ? 2 : 2} style={styles.dimensionSubline}>
+          {dimension.subline}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const STATUS_COLORS_FOR_TILE = {
+  green: "#70D982",
+  amber: "#E3A74E",
+  red: "#FF6F6F",
+} as const;
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
@@ -665,6 +936,7 @@ function TargetRow({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+    backgroundColor: "#0D0A09",
   },
   topNav: {
     borderBottomColor: COLORS.border,
@@ -675,6 +947,20 @@ const styles = StyleSheet.create({
   },
   homeButton: {
     alignSelf: "flex-start",
+  },
+  logoPlaceholder: {
+    borderRadius: 14,
+    height: 34,
+    opacity: 0.92,
+    width: 34,
+  },
+  homeLogoPlaceholder: {
+    alignSelf: "center",
+    borderRadius: 18,
+    height: 42,
+    marginBottom: 28,
+    opacity: 0.92,
+    width: 42,
   },
   homeButtonText: {
     color: COLORS.brass,
@@ -709,11 +995,107 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 18,
   },
+  goalHomeContent: {
+    paddingBottom: 120,
+    paddingHorizontal: 4,
+    paddingTop: 18,
+  },
   todayContent: {
     paddingBottom: 120,
   },
   todayFrame: {
     flex: 1,
+  },
+  heroWrap: {
+    marginBottom: 22,
+  },
+  goalLoadingCard: {
+    alignItems: "center",
+    borderColor: "rgba(246, 239, 231, 0.18)",
+    borderRadius: 28,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 18,
+    padding: 16,
+  },
+  goalLoadingText: {
+    color: "#A99685",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  dimensionGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+  },
+  dimensionTileWrap: {
+    width: "48%",
+  },
+  dimensionTileWide: {
+    width: "100%",
+  },
+  dimensionDragging: {
+    opacity: 0.92,
+    zIndex: 20,
+  },
+  dimensionTile: {
+    backgroundColor: "rgba(8, 6, 5, 0.54)",
+    borderRadius: 28,
+    borderWidth: 1,
+    minHeight: 146,
+    overflow: "hidden",
+    padding: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.28,
+    shadowRadius: 28,
+  },
+  dimensionTileTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(255, 244, 230, 0.045)",
+  },
+  dimensionTileRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderColor: "rgba(255, 244, 230, 0.18)",
+    borderRadius: 28,
+    borderTopColor: "rgba(255, 255, 255, 0.38)",
+    borderWidth: 1,
+  },
+  dimensionTilePressed: {
+    opacity: 0.86,
+    transform: [{ scale: 0.985 }],
+  },
+  dimensionTop: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  dimensionName: {
+    color: "#F6EFE7",
+    fontSize: 14,
+    fontWeight: "900",
+    letterSpacing: 0.2,
+  },
+  dimensionDot: {
+    borderRadius: 999,
+    height: 9,
+    shadowOpacity: 0.6,
+    shadowRadius: 10,
+    width: 9,
+  },
+  dimensionMetric: {
+    fontSize: 27,
+    fontWeight: "900",
+    letterSpacing: -0.8,
+    marginTop: 18,
+  },
+  dimensionSubline: {
+    color: "#A99685",
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 18,
+    marginTop: 10,
   },
   kicker: {
     color: COLORS.brass,
