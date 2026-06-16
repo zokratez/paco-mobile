@@ -29,6 +29,7 @@ import {
   WaterLogScreen,
   WeightLogScreen,
 } from "./logging-screens";
+import { PaywallScreen } from "./paywall-screen";
 
 let celebrationShownThisSession = false;
 
@@ -43,6 +44,7 @@ type ScreenKey =
   | "symptom"
   | "coach"
   | "settings"
+  | "paywall"
   | "fantasma";
 
 const logTabs: Array<{ key: ScreenKey; label: string }> = [
@@ -79,10 +81,14 @@ export function HomeScreen() {
     if (screen === "sleep") return <SleepLogScreen onSaved={onSaved} />;
     if (screen === "symptom") return <SymptomLogScreen onSaved={onSaved} />;
     if (screen === "coach") return <CoachScreen />;
+    if (screen === "paywall") {
+      return <PaywallScreen onBack={() => setScreen("settings")} surface="settings" />;
+    }
     if (screen === "settings") {
       return (
         <SettingsScreen
           alertsEnabled={fantasmaSettings.alertsEnabled}
+          onOpenPaywall={() => setScreen("paywall")}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
         />
       );
@@ -93,6 +99,7 @@ export function HomeScreen() {
           context={fantasmaSession.context}
           observation={fantasmaSession.observation}
           onBack={() => setScreen("today")}
+          onOpenPaywall={() => setScreen("paywall")}
         />
       );
     }
@@ -561,9 +568,11 @@ function FantasmaObserver({
 
 function SettingsScreen({
   alertsEnabled,
+  onOpenPaywall,
   onToggleAlerts,
 }: {
   alertsEnabled: boolean;
+  onOpenPaywall: () => void;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
 }) {
   return (
@@ -592,6 +601,18 @@ function SettingsScreen({
           />
         </View>
       </View>
+
+      <Pressable
+        onPress={onOpenPaywall}
+        style={({ pressed }) => [styles.statusCard, styles.proCard, pressed && styles.pressedCard]}
+      >
+        <Text style={styles.statusLabel}>PACO Pro</Text>
+        <Text style={styles.settingBody}>
+          Activa Pro para conversaciones completas con El Fantasma y el mapa sin
+          límite de prueba.
+        </Text>
+        <Text style={styles.proAction}>Ver Pro</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -953,6 +974,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 8,
+  },
+  proCard: {
+    gap: 8,
+  },
+  proAction: {
+    color: COLORS.brass,
+    fontSize: 13,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    marginTop: 8,
+    textTransform: "uppercase",
   },
   secondaryButton: {
     alignItems: "center",

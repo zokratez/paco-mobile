@@ -82,10 +82,12 @@ export function FantasmaChatScreen({
   context,
   observation,
   onBack,
+  onOpenPaywall,
 }: {
   context: UserContextData;
   observation: string;
   onBack: () => void;
+  onOpenPaywall?: () => void;
 }) {
   const sharedUserContext = useSharedUserContext();
   const scrollViewRef = useRef<ScrollViewType | null>(null);
@@ -439,7 +441,16 @@ export function FantasmaChatScreen({
         <View style={styles.trialCard}>
           <Text style={styles.trialTitle}>{expiredCopy.title}</Text>
           <Text style={styles.trialBody}>{expiredCopy.body}</Text>
-          <Pressable onPress={() => setError(expiredCopy.placeholder)} style={styles.proButton}>
+          <Pressable
+            onPress={() => {
+              if (onOpenPaywall) {
+                onOpenPaywall();
+                return;
+              }
+              setError(expiredCopy.placeholder);
+            }}
+            style={styles.proButton}
+          >
             <Text style={styles.proButtonText}>{expiredCopy.action}</Text>
           </Pressable>
         </View>
