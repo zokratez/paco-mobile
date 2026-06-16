@@ -1,15 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthScreen } from "./components/auth-screen";
+import { BukowskiOnboardingScreen } from "./components/bukowski-onboarding-screen";
 import { HomeScreen } from "./components/home-screen";
 import { COLORS } from "./constants/theme";
 import { AuthProvider, useAuth } from "./contexts/auth-context";
 import { FantasmaSettingsProvider } from "./contexts/fantasma-settings";
 import { SharedUserContextProvider } from "./contexts/user-context";
+import { loadOnboardingCompletedAt } from "./lib/onboarding";
 
 const queryClient = new QueryClient();
 
@@ -28,14 +30,60 @@ function AppContent() {
     );
   }
 
-  return session ? (
+  return session ? <AuthenticatedApp /> : <AuthScreen />;
+}
+
+function AuthenticatedApp() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const onboardingQuery = useQuery({
+    enabled: Boolean(user?.id),
+    queryFn: () => loadOnboardingCompletedAt(user!.id),
+    queryKey: ["native-onboarding-status", user?.id],
+  });
+
+  if (onboardingQuery.isLoading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={COLORS.brass} />
+        <Text style={styles.loadingText}>Leyendo tu mapa...</Text>
+      </View>
+    );
+  }
+
+  if (onboardingQuery.error) {
+    return (
+      <View style={styles.errorState}>
+        <Text style={styles.errorTitle}>No pude leer tu mapa.</Text>
+        <Text style={styles.errorBody}>
+          Revisa la conexión e intenta de nuevo. No voy a inventar el inicio.
+        </Text>
+        <Pressable
+          onPress={() => onboardingQuery.refetch()}
+          style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.retryText}>Intentar de nuevo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (!onboardingQuery.data) {
+    return (
+      <BukowskiOnboardingScreen
+        onComplete={() =>
+          queryClient.invalidateQueries({ queryKey: ["native-onboarding-status", user?.id] })
+        }
+      />
+    );
+  }
+
+  return (
     <FantasmaSettingsProvider>
       <SharedUserContextProvider>
         <HomeScreen />
       </SharedUserContextProvider>
     </FantasmaSettingsProvider>
-  ) : (
-    <AuthScreen />
   );
 }
 
@@ -64,5 +112,46 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
     flex: 1,
     justifyContent: 'center',
+  },
+  loadingText: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: "800",
+    marginTop: 12,
+  },
+  errorState: {
+    backgroundColor: COLORS.bg,
+    flex: 1,
+    justifyContent: "center",
+    padding: 24,
+  },
+  errorTitle: {
+    color: COLORS.text,
+    fontSize: 28,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+  },
+  errorBody: {
+    color: COLORS.textMuted,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 10,
+  },
+  retryButton: {
+    alignItems: "center",
+    backgroundColor: COLORS.brass,
+    borderRadius: 999,
+    justifyContent: "center",
+    marginTop: 22,
+    minHeight: 52,
+  },
+  retryText: {
+    color: COLORS.bg,
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  pressed: {
+    opacity: 0.86,
+    transform: [{ scale: 0.99 }],
   },
 });
