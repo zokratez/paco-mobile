@@ -26,6 +26,7 @@ const SubscriptionContext = createContext<SubscriptionContextValue | null>(null)
 
 let revenueCatConfigured = false;
 let configuredUserId: string | null = null;
+let didLogRevenueCatIdentity = false;
 
 function hasActiveEntitlement(customerInfo: CustomerInfo | null) {
   if (!customerInfo) return false;
@@ -60,6 +61,19 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const logCustomerIdentity = useCallback((info: CustomerInfo, userId: string) => {
+    if (!__DEV__ || didLogRevenueCatIdentity) return;
+    didLogRevenueCatIdentity = true;
+    console.log(
+      "[revenuecat] originalAppUserId",
+      info.originalAppUserId,
+      "supabaseUid",
+      userId,
+      "matches",
+      info.originalAppUserId === userId,
+    );
+  }, []);
+
   const configure = useCallback(async () => {
     if (Platform.OS !== "ios") {
       setError("RevenueCat IAP is only enabled on iOS for this launch.");
@@ -76,19 +90,19 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     if (!revenueCatConfigured) {
       Purchases.configure({
         apiKey: revenueCatConfig.iosApiKey,
-        appUserID: user.id,
       });
       revenueCatConfigured = true;
-      configuredUserId = user.id;
-      return true;
     }
 
     if (configuredUserId !== user.id) {
-      await Purchases.logIn(user.id);
+      const { customerInfo: identifiedInfo } = await Purchases.logIn(user.id);
       configuredUserId = user.id;
+      setCustomerInfo(identifiedInfo);
+      logCustomerIdentity(identifiedInfo, user.id);
+      return true;
     }
     return true;
-  }, [user?.id]);
+  }, [logCustomerIdentity, user?.id]);
 
   const refreshCustomerInfo = useCallback(async () => {
     const ready = await configure();
@@ -165,6 +179,16 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
     }
     void refreshCustomerInfo();
   }, [refreshCustomerInfo, user?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (!revenueCatConfigured) return;
+      configuredUserId = null;
+      void Purchases.logOut().catch((caught: unknown) => {
+        if (__DEV__) console.warn("[revenuecat] logOut failed", caught);
+      });
+    };
+  }, []);
 
   useEffect(() => {
     const listener = (info: CustomerInfo) => setCustomerInfo(info);

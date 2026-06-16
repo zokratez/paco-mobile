@@ -15,7 +15,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.ooabisabi.paco",
+      "bundleIdentifier": "com.ooabisabi.pacopeptide",
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
