@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PACO — pill proporción</title>
+<style>
+:root{
+  --bg:#0D0A09;--ink:#E9E1D6;--muted:#9A8F7E;
+  --g:#76A45F;--w:#D49E4C;--b:#C25E4C;--tan:#C99B6A;
+  --line:rgba(247,235,218,0.13);
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#D9D4CB;font-family:var(--sans);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px;-webkit-font-smoothing:antialiased}
+.hint{font-size:12px;color:#6a655c;margin-bottom:14px;text-align:center;max-width:340px;line-height:1.5}
+
+.phone{position:relative;width:382px;height:668px;border-radius:46px;overflow:hidden;background:var(--bg);
+  border:11px solid #000;box-shadow:0 36px 80px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.32)}
+.scroll{position:absolute;inset:0;overflow-y:auto;padding:24px 22px 90px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.statusbar{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:var(--ink);opacity:.9;padding:2px 6px 0}
+
+.wordmark{font-size:23px;font-weight:600;font-style:italic;color:var(--ink);display:flex;align-items:flex-end;gap:3px;margin:16px 2px 4px}
+.wordmark .acc{width:7px;height:7px;border-radius:50%;background:var(--tan);margin-bottom:5px}
+.logo-note{font-size:9px;color:var(--muted);letter-spacing:.3px;margin:0 4px 14px}
+.h{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:24px 2px 11px}
+
+.lux{position:relative;border-radius:18px;overflow:hidden;background:#000;border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.lux::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 80% at 50% 0%,rgba(255,247,233,.05),transparent 70%);opacity:.5;transition:opacity .4s}
+.lux:hover::after{opacity:1}
+.edge{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;padding:1px;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.edge::before{content:"";position:absolute;inset:-60%;border-radius:inherit;
+  background:conic-gradient(from 0deg,transparent 0deg,transparent 300deg,rgba(255,249,236,.85) 342deg,rgba(255,249,236,.2) 352deg,transparent 360deg)}
+@media (prefers-reduced-motion: no-preference){
+  .edge::before{animation:spin 9s linear infinite}
+  .d2 .edge::before{animation-duration:11s;animation-delay:3.4s}
+  .d3 .edge::before{animation-duration:12s;animation-delay:6.1s}
+  .dh .edge::before{animation-duration:13s}
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{padding:12px 13px;border-radius:15px}
+.tile .tn{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);position:relative;z-index:2}
+.dot{width:7px;height:7px;border-radius:50%}
+.dot.g{background:var(--g);box-shadow:0 0 7px rgba(118,164,95,.5)}
+.dot.w{background:var(--w);box-shadow:0 0 7px rgba(212,158,76,.5)}
+.dot.b{background:var(--b);box-shadow:0 0 7px rgba(194,94,76,.5)}
+.tile .tv{font-size:13.5px;font-weight:600;margin-top:9px;letter-spacing:-.2px;position:relative;z-index:2}
+.tile .tr{font-size:11px;color:#A99C88;margin-top:7px;line-height:1.3;position:relative;z-index:2}
+.tile .tr.al{color:var(--w)}
+
+/* ---- HERO PILL (home) — also slimmer + wider ---- */
+.hero-pill{position:relative;width:100%;display:flex;align-items:center;gap:15px;border-radius:20px;
+  padding:14px 22px;overflow:hidden;cursor:grab;touch-action:none;
+  background:rgba(8,6,5,0.5);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15);
+  border:1px solid rgba(247,235,218,0.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.05),0 14px 34px rgba(0,0,0,.5)}
+.hero-pill::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 90% at 50% 0%,rgba(255,247,233,.06),transparent 66%);opacity:.6;transition:opacity .4s}
+.hero-pill:hover::after{opacity:1}
+.hero-ind{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative;z-index:2;transition:all .25s}
+.hero-ind svg{width:23px;height:23px;stroke-width:2.4;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.hero-ind.g{color:var(--g);background:rgba(118,164,95,.18);border:1px solid rgba(118,164,95,.55);box-shadow:0 0 16px rgba(118,164,95,.34)}
+.hero-ind.w{color:var(--w);background:rgba(212,158,76,.18);border:1px solid rgba(212,158,76,.55);box-shadow:0 0 16px rgba(212,158,76,.34)}
+.hero-ind.b{color:var(--b);background:rgba(194,94,76,.2);border:1px solid rgba(194,94,76,.58);box-shadow:0 0 16px rgba(194,94,76,.38)}
+.hero-txt{position:relative;z-index:2;flex:1;min-width:0}
+.hero-txt .k{font-size:10px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;color:var(--muted)}
+.hero-txt .v{font-size:21px;font-weight:600;color:var(--ink);margin-top:2px;letter-spacing:-.4px}
+.hero-txt .s{font-size:12px;color:var(--muted);margin-top:3px}
+.hero-txt .s b{color:var(--tan);font-weight:600}
+.hero-pct{position:relative;z-index:2;flex:none;text-align:right}
+.hero-pct .n{font-size:26px;font-weight:600;color:var(--ink);letter-spacing:-1px;line-height:1}
+.hero-pct .c{font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-top:3px}
+
+/* ---- SLIM PILL (floats) — thinner top-to-bottom, longer side-to-side ---- */
+.slim{position:absolute;left:50%;top:62%;display:inline-flex;align-items:center;gap:11px;border-radius:16px;
+  padding:7px 15px 7px 9px;white-space:nowrap;overflow:hidden;z-index:30;cursor:grab;touch-action:none;
+  background:rgba(8,6,5,0.46);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15);
+  border:1px solid rgba(247,235,218,0.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.05),0 12px 30px rgba(0,0,0,.5);transition:border-color .18s,transform .1s}
+.slim::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(140% 95% at 50% 0%,rgba(255,247,233,.07),transparent 70%);opacity:.55;transition:opacity .4s}
+.slim:hover::after{opacity:1}
+.slim.lift{transform:scale(1.03)}
+.slim .si{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative;z-index:2;color:var(--g);background:rgba(118,164,95,.2);border:1px solid rgba(118,164,95,.6);box-shadow:0 0 12px rgba(118,164,95,.34)}
+.slim .si svg{width:13px;height:13px;stroke-width:2.4;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.slim .st{position:relative;z-index:2;display:flex;align-items:baseline;gap:8px;min-width:0}
+.slim .st .k{font-size:8.5px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.slim .st .v{font-size:13.5px;font-weight:600;color:var(--ink)}
+
+.tag{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:31;font-size:10px;color:var(--muted);
+  background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:5px 11px;border-radius:20px;border:1px solid rgba(247,235,218,.1)}
+</style>
+</head>
+<body>
+<div class="hint">Misma pieza — ahora la pill flotante es más baja y más ancha, tipo barra. Arrástrala: no se mete en la barra de estado, la franja inferior ni los bordes. Tócala para cambiar de estado.</div>
+
+<div class="phone">
+  <div class="scroll">
+    <div class="statusbar"><span>9:41</span><span>●●● &nbsp; ⌃ &nbsp; ▮</span></div>
+    <div class="wordmark">paco<span class="acc"></span></div>
+    <div class="logo-note">↑ placeholder — en el build esto es tu logo (imagen/SVG), no una fuente</div>
+
+    <div class="hero-pill dh" id="hero">
+      <span class="edge"></span>
+      <span class="hero-ind g" id="hind"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
+      <span class="hero-txt">
+        <span class="k">Mi meta</span>
+        <div class="v">Bajar 8 kg</div>
+        <div class="s">5.6 kg abajo · <b>te faltan 2.4</b></div>
+      </span>
+      <span class="hero-pct"><div class="n">70%</div><div class="c">en camino</div></span>
+    </div>
+
+    <div class="h">Tus dimensiones</div>
+    <div class="tiles">
+      <div class="lux tile d2"><span class="edge"></span><div class="tn">Dieta<span class="dot w"></span></div><div class="tv">1 420 / 1 800</div><div class="tr">Te faltan 38 g de proteína.</div></div>
+      <div class="lux tile d3"><span class="edge"></span><div class="tn">Pasos<span class="dot w"></span></div><div class="tv">3 240 / 8 000</div><div class="tr">Camina 20 min más.</div></div>
+      <div class="lux tile d3"><span class="edge"></span><div class="tn">Péptidos<span class="dot b"></span></div><div class="tv">Reta · sem 6</div><div class="tr al">Dosis pendiente — 4 mg.</div></div>
+      <div class="lux tile d2"><span class="edge"></span><div class="tn">Peso<span class="dot g"></span></div><div class="tv">92.4 kg · −1.3</div><div class="tr">Vas adelantado al plan.</div></div>
+    </div>
+
+    <div class="h">Periódicos</div>
+    <div class="lux d3" style="padding:13px 15px;margin-bottom:9px"><span class="edge"></span><div style="font-size:13px;color:#DcD4C8;position:relative;z-index:2">Retatrutida: titulación lenta, por qué importa</div></div>
+    <div class="lux d2" style="padding:13px 15px"><span class="edge"></span><div style="font-size:13px;color:#DcD4C8;position:relative;z-index:2">Proteína y GLP-1: cuánto es suficiente</div></div>
+  </div>
+
+  <div class="slim" id="slim">
+    <span class="edge"></span>
+    <span class="si"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
+    <span class="st"><span class="k">Mi meta</span><span class="v">Bajar 8 kg</span></span>
+  </div>
+
+  <div class="tag">slim pill · barra · zona alcanzable</div>
+</div>
+
+<script>
+(function(){
+  var states=[
+    {c:'g',svg:'<path d="M5 13l4 4L19 7"/>',w:'en camino'},
+    {c:'w',svg:'<path d="M12 5v7"/><path d="M12 17.5v.01"/>',w:'cerca'},
+    {c:'b',svg:'<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',w:'te pasaste'}
+  ];
+  var hero=document.getElementById('hero'),hind=document.getElementById('hind'),hi=0;
+  var hc=hero.querySelector('.hero-pct .c');
+  hero.addEventListener('click',function(){ if(hero._moved)return; hi=(hi+1)%3;var s=states[hi];
+    hind.className='hero-ind '+s.c;hind.innerHTML='<svg viewBox="0 0 24 24">'+s.svg+'</svg>';hc.textContent=s.w;});
+
+  var slim=document.getElementById('slim'),si=slim.querySelector('.si'),sidx=0;
+  var phone=slim.parentElement;
+  var r=slim.getBoundingClientRect(),pr=phone.getBoundingClientRect();
+  slim.style.left=(r.left-pr.left)+'px';slim.style.top=(r.top-pr.top)+'px';
+  var TOP_SAFE=44,BOT_SAFE=40,EDGE=10;
+  var sX,sY,oL,oT,moved,downed=false;
+  slim.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    downed=true;moved=false;sX=e.clientX;sY=e.clientY;
+    oL=parseFloat(slim.style.left)||0;oT=parseFloat(slim.style.top)||0;
+    slim.setPointerCapture(e.pointerId);
+    document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);
+  });
+  function mv(e){
+    if(!downed)return;var dx=e.clientX-sX,dy=e.clientY-sY;
+    if(!moved){if(Math.abs(dx)<5&&Math.abs(dy)<5)return;moved=true;slim.classList.add('lift');}
+    e.preventDefault();
+    var p=phone.getBoundingClientRect(),el=slim.getBoundingClientRect();
+    var nl=Math.max(EDGE,Math.min(oL+dx,p.width-el.width-EDGE));
+    var nt=Math.max(TOP_SAFE,Math.min(oT+dy,p.height-el.height-BOT_SAFE));
+    slim.style.left=nl+'px';slim.style.top=nt+'px';
+  }
+  function up(){
+    document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);
+    slim.classList.remove('lift');
+    if(!moved){sidx=(sidx+1)%3;var s=states[sidx];si.className='si '+s.c;
+      si.style.color=s.c==='g'?'#76A45F':s.c==='w'?'#D49E4C':'#C25E4C';
+      si.innerHTML='<svg viewBox="0 0 24 24">'+s.svg+'</svg>';}
+    downed=false;
+  }
+})();
+</script>
+</body>
+</html>

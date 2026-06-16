@@ -28,7 +28,7 @@
       },
       "infoPlist": {
         "NSCameraUsageDescription": "PACO usa la cámara para escanear tu comida y estimar calorías y macros.",
-        "NSHealthShareUsageDescription": "PACO reads steps, active energy, and weight to show your daily health signals.",
+        "NSHealthShareUsageDescription": "PACO reads steps, heart rate, active energy, and weight to show your daily health signals.",
         "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it."
       }
     },
@@ -67,7 +67,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "PACO reads steps, active energy, and weight to show your daily health signals.",
+          "NSHealthShareUsageDescription": "PACO reads steps, heart rate, active energy, and weight to show your daily health signals.",
           "NSHealthUpdateUsageDescription": "PACO may save health data only when you explicitly choose to log it.",
           "background": false
         }

@@ -1,8 +1,10 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -11,16 +13,20 @@ import {
   Text,
   View,
 } from "react-native";
+import type { GlowEvent } from "react-native-animated-glow";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
 
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import { buildGoalStatus, GoalPill, type GoalStatus } from "./goal-pill";
+import { GlowFrame } from "./lux-glow";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
-import { HealthKitSignals } from "./healthkit-signals";
+import { readHealthKitSignals, requestHealthKitSignals } from "../lib/healthkit";
 import {
   DoseLogScreen,
   FoodLogScreen,
@@ -126,28 +132,40 @@ export function HomeScreen() {
 
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + 18 }]}>
-      <View style={styles.topNav}>
-        <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
-          <Text style={styles.homeButtonText}>PACO</Text>
-        </Pressable>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-          {logTabs.map((tab) => {
-            const active = screen === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => setScreen(tab.key)}
-                style={[styles.tab, active && styles.tabActive]}
-              >
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {screen !== "today" && (
+        <View style={styles.topNav}>
+          <Pressable onPress={() => setScreen("today")} style={styles.homeButton}>
+            <Image
+              accessibilityLabel="PACO"
+              resizeMode="contain"
+              source={require("../assets/paco-logo.png")}
+              style={styles.logoMark}
+            />
+          </Pressable>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
+            {logTabs.map((tab) => {
+              const active = screen === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  onPress={() => setScreen(tab.key)}
+                  style={[styles.tab, active && styles.tabActive]}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
       <View style={styles.content}>{content}</View>
+      <GoalPill
+        data={userContext.data}
+        onPress={() => setScreen("today")}
+        variant="slim"
+      />
     </View>
   );
 }
@@ -172,21 +190,38 @@ function TodayContent({
   userLabel: string;
 }) {
   const celebrationMoment = useCelebrationMoment(data, userId);
+  const [healthIntentLine, setHealthIntentLine] = useState<string | null>(null);
+  const [healthAccessState, setHealthAccessState] = useState<"idle" | "requested" | "denied">("idle");
+  const { data: healthSignals, refetch: refetchHealthSignals } = useQuery({
+    queryKey: ["healthkit-signals", "goal-home"],
+    queryFn: readHealthKitSignals,
+    retry: false,
+  });
+
+  const goalStatus = buildGoalStatus(data);
+  const dimensions = useMemo(
+    () => buildGoalDimensions(data, healthSignals, healthAccessState),
+    [data, healthAccessState, healthSignals],
+  );
 
   return (
     <View style={styles.todayFrame}>
-      <ScrollView contentContainerStyle={styles.todayContent}>
-        <Text style={styles.kicker}>PACO</Text>
-        <Text style={styles.title}>Today</Text>
-        <Text style={styles.subtitle}>
-          Native Step 2 starts with shared web data: logs written here appear in
-          pacopeptide.com too.
-        </Text>
+      <ScrollView contentContainerStyle={styles.goalHomeContent}>
+        <View accessibilityLabel="PACO" accessible style={styles.wordmarkWrap}>
+          <View pointerEvents="none" style={styles.wordmarkMask}>
+            <Image
+              resizeMode="contain"
+              source={require("../assets/paco-logo.png")}
+              style={styles.wordmarkSlot}
+            />
+          </View>
+          <View pointerEvents="none" style={styles.wordmarkDot} />
+        </View>
 
         {isLoading && (
-          <View style={styles.loadingCard}>
+          <View style={styles.goalLoadingCard}>
             <ActivityIndicator color={COLORS.brass} />
-            <Text style={styles.loadingText}>Loading your signals...</Text>
+            <Text style={styles.goalLoadingText}>Leyendo tu mapa...</Text>
           </View>
         )}
 
@@ -198,39 +233,46 @@ function TodayContent({
 
         {data && (
           <>
-            {alertsEnabled && (
-              <FantasmaObserver
+            <View style={styles.heroWrap}>
+              <GoalPill
                 data={data}
-                onPress={(observation) => onOpenFantasma(observation, data)}
-              />
-            )}
-            <View style={styles.grid}>
-              <Metric label="Calories in" value={`${Math.round(data.caloriesIn)} kcal`} />
-              <Metric label="Protein" value={`${Math.round(data.proteinG)} g`} />
-              <Metric label="Water" value={`${Math.round(data.waterMl)} mL`} />
-              <Metric
-                label="Weight"
-                value={data.latestWeightKg === null ? "—" : `${data.latestWeightKg.toFixed(1)} kg`}
-              />
-              <Metric label="Last dose" value={data.latestDoseName ?? "—"} />
-              <Metric
-                label="Sleep avg"
-                value={data.sleepAvgHours === null ? "—" : `${data.sleepAvgHours.toFixed(1)} h`}
+                onPress={() => {
+                  if (alertsEnabled) onOpenFantasma(fantasmaObservationFor(data), data);
+                }}
+                status={goalStatus}
+                variant="hero"
               />
             </View>
-            <HealthKitSignals caloriesIn={data.caloriesIn} />
-            <MacroTargets data={data} />
+            <DraggableDimensionGrid
+              data={data}
+              dimensions={dimensions}
+              healthIntentLine={healthIntentLine}
+              onOpenFantasma={onOpenFantasma}
+              onRequestHealthKit={async () => {
+                setHealthIntentLine("PACO pide HealthKit para leer pasos y pulso en este mapa.");
+                try {
+                  const didRequest = await requestHealthKitSignals();
+                  if (!didRequest) {
+                    setHealthAccessState("denied");
+                    setHealthIntentLine("HealthKit no quedó activo. Revisa Salud > PACO y vuelve a tocar Pasos.");
+                    return;
+                  }
+                  setHealthAccessState("requested");
+                  setHealthIntentLine("Permiso listo. Releyendo pasos y pulso.");
+                  await refetchHealthSignals();
+                } catch (requestError) {
+                  setHealthAccessState("denied");
+                  setHealthIntentLine(
+                    requestError instanceof Error
+                      ? requestError.message
+                      : "No pude abrir HealthKit en este dispositivo.",
+                  );
+                }
+              }}
+            />
+            <PeriodicosRow />
           </>
         )}
-
-        <View style={styles.statusCard}>
-          <Text style={styles.statusLabel}>Signed in</Text>
-          <Text style={styles.statusValue}>{userLabel}</Text>
-        </View>
-
-        <Pressable onPress={onSignOut} style={styles.secondaryButton}>
-          <Text style={styles.secondaryText}>Sign out</Text>
-        </Pressable>
       </ScrollView>
       <CelebrationMoment
         celebration={celebrationMoment.celebration}
@@ -239,6 +281,334 @@ function TodayContent({
     </View>
   );
 }
+
+type HealthSignalsLike = Awaited<ReturnType<typeof readHealthKitSignals>>;
+type Dimension = {
+  accent: string;
+  key: string;
+  metric: string;
+  name: string;
+  status: GoalStatus;
+  subline: string;
+  wide?: boolean;
+};
+
+function formatNumber(value: number | null | undefined) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("es-MX").format(Math.round(value));
+}
+
+function buildGoalDimensions(
+  data: UserContextData | undefined,
+  health: HealthSignalsLike | undefined,
+  healthAccessState: "idle" | "requested" | "denied",
+): Dimension[] {
+  const proteinTarget = data?.targets.proteinG ?? null;
+  const proteinGap =
+    data && proteinTarget !== null ? Math.max(0, Math.round(proteinTarget - data.proteinG)) : null;
+  const dosePending = Boolean(data && data.doseCountToday === 0);
+  const weightDelta = data?.windows.sevenDay.weightDeltaKg ?? null;
+  const heart = health?.heartRateBpm ?? null;
+  const steps = health?.steps ?? null;
+  const hasSteps = steps !== null && steps !== undefined;
+  const healthSubline =
+    healthAccessState === "denied"
+      ? "Activa permiso en Salud > PACO"
+      : heart === null
+        ? healthAccessState === "requested"
+          ? "Sin pulso aún; toca para actualizar"
+          : "Toca para activar HealthKit"
+        : `Pulso ${Math.round(heart)} lpm`;
+  const observation = data ? fantasmaObservationFor(data) : "PACO espera una señal para leer el mapa.";
+
+  return [
+    {
+      accent: "#C99B6A",
+      key: "diet",
+      metric:
+        proteinGap === null
+          ? "Sin meta"
+          : proteinGap > 0
+            ? `${proteinGap} g`
+            : `${Math.round(data?.proteinG ?? 0)} g`,
+      name: "Dieta",
+      status: proteinGap === null ? "amber" : proteinGap > 0 ? "amber" : "green",
+      subline:
+        proteinGap === null
+          ? "Toca para registrar"
+          : proteinGap > 0
+            ? `Te faltan ${proteinGap} g de proteína`
+            : "Proteína cubierta hoy",
+    },
+    {
+      accent: "#76A45F",
+      key: "steps",
+      metric: hasSteps ? formatNumber(steps) : "Activa",
+      name: "Pasos",
+      status: !hasSteps ? "amber" : steps >= 7000 ? "green" : "amber",
+      subline: healthSubline,
+    },
+    {
+      accent: "#D49E4C",
+      key: "peptides",
+      metric: data?.doseTodayName ?? data?.latestDoseName ?? "Pendiente",
+      name: "Péptidos",
+      status: dosePending ? "red" : "green",
+      subline: dosePending ? "Dosis pendiente — verifica tu plan" : `${data?.doseCountToday ?? 0} dosis registrada`,
+    },
+    {
+      accent: "#C25E4C",
+      key: "weight",
+      metric: data?.latestWeightKg === null || data?.latestWeightKg === undefined ? "Sin dato" : `${data.latestWeightKg.toFixed(1)} kg`,
+      name: "Peso",
+      status: data?.latestWeightKg === null || data?.latestWeightKg === undefined ? "amber" : "green",
+      subline:
+        weightDelta === null
+          ? "Toca para registrar"
+          : `${weightDelta >= 0 ? "+" : "−"}${Math.abs(weightDelta).toFixed(1)} kg vs hace 7 días`,
+    },
+    {
+      accent: "#C99B6A",
+      key: "bukowski",
+      metric: `${data?.streaks.doseDays7 ?? 0}/${data?.streaks.foodDays7 ?? 0}/${data?.sleepAvgHours === null || data?.sleepAvgHours === undefined ? 0 : Math.round(data.sleepAvgHours)}`,
+      name: "Bukowski",
+      status: "amber",
+      subline: observation,
+      wide: true,
+    },
+  ];
+}
+
+const TILE_ORDER_KEY = "paco.goal-home.tile-order";
+
+function DraggableDimensionGrid({
+  data,
+  dimensions,
+  healthIntentLine,
+  onOpenFantasma,
+  onRequestHealthKit,
+}: {
+  data: UserContextData;
+  dimensions: Dimension[];
+  healthIntentLine: string | null;
+  onOpenFantasma: (observation: string, context: UserContextData) => void;
+  onRequestHealthKit: () => Promise<void>;
+}) {
+  const [order, setOrder] = useState<string[]>([]);
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void AsyncStorage.getItem(TILE_ORDER_KEY).then((raw) => {
+      if (!alive || !raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setOrder(parsed.filter((item): item is string => typeof item === "string"));
+      } catch {
+        // Ignore corrupt local order.
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ordered = useMemo(() => {
+    const byKey = new Map(dimensions.map((item) => [item.key, item]));
+    return [
+      ...order.map((key) => byKey.get(key)).filter((item): item is Dimension => Boolean(item)),
+      ...dimensions.filter((item) => !order.includes(item.key)),
+    ];
+  }, [dimensions, order]);
+
+  const persistOrder = (next: string[]) => {
+    setOrder(next);
+    void AsyncStorage.setItem(TILE_ORDER_KEY, JSON.stringify(next));
+  };
+
+  function moveByDelta(key: string, dx: number, dy: number) {
+    const keys = ordered.map((item) => item.key);
+    const currentIndex = keys.indexOf(key);
+    if (currentIndex < 0) return;
+    const columnShift = Math.abs(dx) > 74 ? (dx > 0 ? 1 : -1) : 0;
+    const rowShift = Math.abs(dy) > 74 ? (dy > 0 ? 2 : -2) : 0;
+    const nextIndex = Math.max(0, Math.min(keys.length - 1, currentIndex + columnShift + rowShift));
+    if (nextIndex === currentIndex) return;
+    const next = [...keys];
+    const [removed] = next.splice(currentIndex, 1);
+    next.splice(nextIndex, 0, removed);
+    persistOrder(next);
+  }
+
+  return (
+    <>
+      {healthIntentLine && (
+        <Text accessibilityLiveRegion="polite" style={styles.healthIntentLine}>
+          {healthIntentLine}
+        </Text>
+      )}
+      <View style={styles.dimensionGrid}>
+        {ordered.map((dimension, index) => (
+          <DimensionTile
+            data={data}
+            dimension={dimension}
+            index={index}
+            isDragging={dragging === dimension.key}
+            key={dimension.key}
+            onDragEnd={moveByDelta}
+            onOpenFantasma={onOpenFantasma}
+            onRequestHealthKit={onRequestHealthKit}
+            onStartDrag={setDragging}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
+
+function DimensionTile({
+  data,
+  dimension,
+  index,
+  isDragging,
+  onDragEnd,
+  onOpenFantasma,
+  onRequestHealthKit,
+  onStartDrag,
+}: {
+  data: UserContextData;
+  dimension: Dimension;
+  index: number;
+  isDragging: boolean;
+  onDragEnd: (key: string, dx: number, dy: number) => void;
+  onOpenFantasma: (observation: string, context: UserContextData) => void;
+  onRequestHealthKit: () => Promise<void>;
+  onStartDrag: (key: string | null) => void;
+}) {
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const [glowState, setGlowState] = useState<GlowEvent>("default");
+  const gleamSchedule = TILE_GLEAM_SCHEDULE[dimension.key] ?? TILE_GLEAM_SCHEDULE.bukowski;
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: () => isDragging,
+        onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+          useNativeDriver: false,
+        }),
+        onPanResponderRelease: (_, gesture) => {
+          onDragEnd(dimension.key, gesture.dx, gesture.dy);
+          onStartDrag(null);
+          Animated.spring(pan, {
+            toValue: { x: 0, y: 0 },
+            useNativeDriver: true,
+          }).start();
+        },
+      }),
+    [dimension.key, isDragging, onDragEnd, onStartDrag, pan],
+  );
+
+  return (
+    <Animated.View
+      style={[
+        styles.dimensionTileWrap,
+        dimension.wide && styles.dimensionTileWide,
+        { transform: pan.getTranslateTransform() },
+        isDragging && styles.dimensionDragging,
+      ]}
+      {...responder.panHandlers}
+    >
+      <GlowFrame
+        activeState={glowState}
+        gleamDurationMs={gleamSchedule.durationMs}
+        gleamPhase={gleamSchedule.phase}
+        material="tile"
+        radius={15}
+        style={styles.dimensionGlowFrame}
+      >
+        <Pressable
+          accessibilityLabel={`${dimension.name}, ${dimension.metric}. ${dimension.subline}`}
+          accessibilityRole="button"
+          delayLongPress={220}
+          onHoverIn={() => setGlowState("hover")}
+          onHoverOut={() => setGlowState("default")}
+          onLongPress={() => onStartDrag(dimension.key)}
+          onPress={() => {
+            if (dimension.key === "steps") {
+              void onRequestHealthKit();
+              return;
+            }
+            if (dimension.key === "bukowski") onOpenFantasma(dimension.subline, data);
+          }}
+          onPressIn={() => setGlowState("press")}
+          onPressOut={() => setGlowState("default")}
+          style={({ pressed }) => [styles.dimensionTile, pressed && styles.dimensionTilePressed]}
+        >
+          <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+          <View pointerEvents="none" style={styles.dimensionTileFill} />
+          <View pointerEvents="none" style={styles.dimensionTileRim} />
+          <View style={styles.dimensionTop}>
+            <Text style={styles.dimensionName}>{dimension.name}</Text>
+            <View
+              style={[
+                styles.dimensionDot,
+                {
+                  backgroundColor: STATUS_COLORS_FOR_TILE[dimension.status],
+                  shadowColor: STATUS_COLORS_FOR_TILE[dimension.status],
+                },
+              ]}
+            />
+          </View>
+          <Text numberOfLines={1} style={styles.dimensionMetric}>
+            {dimension.metric}
+          </Text>
+          <Text numberOfLines={dimension.wide ? 2 : 2} style={styles.dimensionSubline}>
+            {dimension.subline}
+          </Text>
+        </Pressable>
+      </GlowFrame>
+    </Animated.View>
+  );
+}
+
+function PeriodicosRow() {
+  const items = [
+    { date: "hoy", title: "Retatrutida: titulación lenta, por qué importa" },
+    { date: "ayer", title: "Proteína y GLP-1: cuánto es suficiente" },
+    { date: "2 d", title: "Sueño y pérdida de grasa: la conexión" },
+    { date: "3 d", title: "Cagrilintida explicada en 3 minutos" },
+    { date: "4 d", title: "El mito de los 10 000 pasos" },
+  ];
+
+  return (
+    <View style={styles.periodicosWrap}>
+      <Text style={styles.periodicosLabel}>PERIÓDICOS</Text>
+      <View>
+        {items.map((item) => (
+          <View key={item.title} style={styles.periodicoRow}>
+            <Text numberOfLines={2} style={styles.periodicoTitle}>
+              {item.title}
+            </Text>
+            <Text style={styles.periodicoDate}>{item.date}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const STATUS_COLORS_FOR_TILE = {
+  green: "#76A45F",
+  amber: "#D49E4C",
+  red: "#C25E4C",
+} as const;
+
+const TILE_GLEAM_SCHEDULE: Record<string, { durationMs: number; phase: number }> = {
+  bukowski: { durationMs: 14000, phase: 0.07 },
+  diet: { durationMs: 9000, phase: 0.62 },
+  peptides: { durationMs: 12000, phase: 0.85 },
+  steps: { durationMs: 11000, phase: 0.18 },
+  weight: { durationMs: 10000, phase: 0.4 },
+};
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
@@ -665,6 +1035,7 @@ function TargetRow({
 const styles = StyleSheet.create({
   wrap: {
     flex: 1,
+    backgroundColor: "#0D0A09",
   },
   topNav: {
     borderBottomColor: COLORS.border,
@@ -675,6 +1046,11 @@ const styles = StyleSheet.create({
   },
   homeButton: {
     alignSelf: "flex-start",
+  },
+  logoMark: {
+    height: 24,
+    opacity: 0.92,
+    width: 78,
   },
   homeButtonText: {
     color: COLORS.brass,
@@ -709,11 +1085,185 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 18,
   },
+  goalHomeContent: {
+    paddingBottom: 90,
+    paddingHorizontal: 4,
+    paddingTop: 12,
+  },
   todayContent: {
     paddingBottom: 120,
   },
   todayFrame: {
     flex: 1,
+  },
+  heroWrap: {
+    marginBottom: 24,
+  },
+  wordmarkWrap: {
+    height: 30,
+    marginBottom: 14,
+    marginHorizontal: 2,
+    position: "relative",
+    width: 82,
+  },
+  wordmarkMask: {
+    height: 30,
+    overflow: "hidden",
+    width: 58,
+  },
+  wordmarkSlot: {
+    height: 30,
+    tintColor: "#FFFFFF",
+    width: 69,
+  },
+  wordmarkDot: {
+    backgroundColor: "#C99B6A",
+    borderRadius: 999,
+    height: 7,
+    left: 58,
+    position: "absolute",
+    shadowColor: "#C99B6A",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 5,
+    top: 14,
+    width: 7,
+  },
+  goalLoadingCard: {
+    alignItems: "center",
+    borderColor: "rgba(246, 239, 231, 0.18)",
+    borderRadius: 28,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 18,
+    padding: 16,
+  },
+  goalLoadingText: {
+    color: "#E9E1D6",
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  dimensionGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  dimensionTileWrap: {
+    width: "48%",
+  },
+  dimensionGlowFrame: {
+    width: "100%",
+  },
+  dimensionTileWide: {
+    width: "100%",
+  },
+  dimensionDragging: {
+    opacity: 0.92,
+    zIndex: 20,
+  },
+  dimensionTile: {
+    backgroundColor: "transparent",
+    borderRadius: 15,
+    borderColor: "rgba(247,235,218,0.13)",
+    borderWidth: 1,
+    minHeight: 108,
+    overflow: "hidden",
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.5,
+    shadowRadius: 34,
+  },
+  dimensionTileFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "#000000",
+  },
+  dimensionTileRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderColor: "rgba(247,235,218,0.13)",
+    borderRadius: 15,
+    borderTopColor: "rgba(255,255,255,0.05)",
+    borderWidth: 1,
+  },
+  dimensionTilePressed: {
+    transform: [{ scale: 0.985 }],
+  },
+  dimensionTop: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  dimensionName: {
+    color: "#9A8F7E",
+    fontSize: 9.5,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  dimensionDot: {
+    borderRadius: 999,
+    height: 7,
+    shadowOpacity: 0.5,
+    shadowRadius: 7,
+    width: 7,
+  },
+  dimensionMetric: {
+    color: "#E9E1D6",
+    fontSize: 13.5,
+    fontWeight: "600",
+    letterSpacing: -0.2,
+    marginTop: 9,
+  },
+  dimensionSubline: {
+    color: "#E9E1D6",
+    fontSize: 11,
+    fontWeight: "500",
+    lineHeight: 14,
+    marginTop: 7,
+  },
+  healthIntentLine: {
+    color: "#E9E1D6",
+    fontSize: 12,
+    fontWeight: "800",
+    lineHeight: 17,
+    marginBottom: 10,
+    marginHorizontal: 3,
+  },
+  periodicosWrap: {
+    marginTop: 24,
+  },
+  periodicosLabel: {
+    color: "#9A8F7E",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginBottom: 11,
+    marginLeft: 2,
+    textTransform: "uppercase",
+  },
+  periodicoRow: {
+    alignItems: "center",
+    borderBottomColor: "rgba(247, 235, 218, 0.07)",
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+    paddingHorizontal: 2,
+    paddingVertical: 13,
+  },
+  periodicoTitle: {
+    color: "#E9E1D6",
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "500",
+    lineHeight: 17,
+  },
+  periodicoDate: {
+    color: "#9A8F7E",
+    fontSize: 10,
+    fontWeight: "500",
   },
   kicker: {
     color: COLORS.brass,
