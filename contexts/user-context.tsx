@@ -33,6 +33,7 @@ export type UserContextData = {
     carbsG: number | null;
     fatG: number | null;
     goalType: string | null;
+    primaryGoal: string | null;
     source: string | null;
   };
 };
@@ -217,7 +218,7 @@ async function loadUserContext(userId: string): Promise<UserContextData> {
     supabase
       .from("profiles")
       .select(
-        "daily_calorie_target, protein_target_g, carbs_target_g, fat_target_g, nutrition_goal_type, nutrition_targets_source",
+        "daily_calorie_target, protein_target_g, carbs_target_g, fat_target_g, nutrition_goal_type, nutrition_targets_source, primary_goal",
       )
       .eq("id", userId)
       .maybeSingle(),
@@ -344,6 +345,7 @@ async function loadUserContext(userId: string): Promise<UserContextData> {
           ? null
           : Number(profile.fat_target_g),
       goalType: profile?.nutrition_goal_type ?? null,
+      primaryGoal: profile?.primary_goal ?? null,
       source: profile?.nutrition_targets_source ?? null,
     },
   };
