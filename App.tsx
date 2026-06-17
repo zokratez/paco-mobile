@@ -11,6 +11,7 @@ import { HomeScreen } from "./components/home-screen";
 import { COLORS } from "./constants/theme";
 import { AuthProvider, useAuth } from "./contexts/auth-context";
 import { FantasmaSettingsProvider } from "./contexts/fantasma-settings";
+import { SubscriptionProvider } from "./contexts/subscription-context";
 import { SharedUserContextProvider } from "./contexts/user-context";
 import { loadOnboardingCompletedAt } from "./lib/onboarding";
 
@@ -80,11 +81,13 @@ function AuthenticatedApp() {
   }
 
   return (
-    <FantasmaSettingsProvider>
-      <SharedUserContextProvider>
-        <HomeScreen />
-      </SharedUserContextProvider>
-    </FantasmaSettingsProvider>
+    <SubscriptionProvider>
+      <FantasmaSettingsProvider>
+        <SharedUserContextProvider>
+          <HomeScreen />
+        </SharedUserContextProvider>
+      </FantasmaSettingsProvider>
+    </SubscriptionProvider>
   );
 }
 
