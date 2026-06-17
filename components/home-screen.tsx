@@ -21,8 +21,10 @@ import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../contexts/auth-context";
 import { useFantasmaSettings } from "../contexts/fantasma-settings";
 import { useSharedUserContext, type UserContextData } from "../contexts/user-context";
+import { accountDeleteErrorMessage, deletePacoAccount } from "../lib/account-delete";
 import { buildGoalStatus, GoalPill, type GoalStatus } from "./goal-pill";
 import { GlowFrame } from "./lux-glow";
+import { AccountDeleteModal } from "./account-delete-modal";
 import { CoachScreen } from "./coach-screen";
 import { FantasmaChatScreen } from "./fantasma-chat-screen";
 import { FoodScannerScreen } from "./food-scanner-screen";
@@ -63,18 +65,53 @@ const logTabs: Array<{ key: ScreenKey; label: string }> = [
   { key: "settings", label: "Ajustes" },
 ];
 
+function currentPacoLocale(): "es" | "en" {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  return locale.toLowerCase().startsWith("en") ? "en" : "es";
+}
+
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { signOut, user } = useAuth();
+  const { signOut, signOutLocal, user } = useAuth();
   const [screen, setScreen] = useState<ScreenKey>("today");
   const [fantasmaSession, setFantasmaSession] = useState<{
     observation: string;
     context: UserContextData;
   } | null>(null);
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
   const userContext = useSharedUserContext();
   const fantasmaSettings = useFantasmaSettings();
 
   const onSaved = () => setScreen("today");
+
+  const handleOpenDeleteAccount = useCallback(() => {
+    setDeleteAccountError(null);
+    setIsDeleteAccountOpen(true);
+  }, []);
+
+  const handleCancelDeleteAccount = useCallback(() => {
+    if (isDeletingAccount) return;
+    setDeleteAccountError(null);
+    setIsDeleteAccountOpen(false);
+  }, [isDeletingAccount]);
+
+  const handleConfirmDeleteAccount = useCallback(async () => {
+    setIsDeletingAccount(true);
+    setDeleteAccountError(null);
+    try {
+      await deletePacoAccount();
+      setIsDeleteAccountOpen(false);
+      setIsDeletingAccount(false);
+      await signOutLocal();
+      return;
+    } catch (error) {
+      console.error("[account-delete]", error);
+      setDeleteAccountError(accountDeleteErrorMessage(error, currentPacoLocale()));
+      setIsDeletingAccount(false);
+    }
+  }, [signOutLocal]);
 
   const content = useMemo(() => {
     if (screen === "dose") return <DoseLogScreen onSaved={onSaved} />;
@@ -89,6 +126,7 @@ export function HomeScreen() {
       return (
         <SettingsScreen
           alertsEnabled={fantasmaSettings.alertsEnabled}
+          onDeleteAccount={handleOpenDeleteAccount}
           onToggleAlerts={fantasmaSettings.setAlertsEnabled}
         />
       );
@@ -121,6 +159,7 @@ export function HomeScreen() {
     fantasmaSession,
     fantasmaSettings.alertsEnabled,
     fantasmaSettings.setAlertsEnabled,
+    handleOpenDeleteAccount,
     screen,
     signOut,
     user?.email,
@@ -165,6 +204,13 @@ export function HomeScreen() {
         data={userContext.data}
         onPress={() => setScreen("today")}
         variant="slim"
+      />
+      <AccountDeleteModal
+        error={deleteAccountError}
+        isDeleting={isDeletingAccount}
+        onCancel={handleCancelDeleteAccount}
+        onConfirm={handleConfirmDeleteAccount}
+        visible={isDeleteAccountOpen}
       />
     </View>
   );
@@ -931,11 +977,25 @@ function FantasmaObserver({
 
 function SettingsScreen({
   alertsEnabled,
+  onDeleteAccount,
   onToggleAlerts,
 }: {
   alertsEnabled: boolean;
+  onDeleteAccount: () => void;
   onToggleAlerts: (enabled: boolean) => Promise<void>;
 }) {
+  const locale = currentPacoLocale();
+  const deleteCopy =
+    locale === "en"
+      ? {
+          body: "Permanently delete your account and account data.",
+          title: "Delete account",
+        }
+      : {
+          body: "Elimina permanentemente tu cuenta y los datos de tu cuenta.",
+          title: "Eliminar cuenta",
+        };
+
   return (
     <ScrollView contentContainerStyle={styles.todayContent}>
       <Text style={styles.kicker}>PACO</Text>
@@ -961,6 +1021,17 @@ function SettingsScreen({
             value={alertsEnabled}
           />
         </View>
+      </View>
+
+      <View style={styles.statusCard}>
+        <Text style={styles.statusLabel}>{locale === "en" ? "Account" : "Cuenta"}</Text>
+        <Pressable
+          onPress={onDeleteAccount}
+          style={({ pressed }) => [styles.deleteAccountButton, pressed && styles.pressedCard]}
+        >
+          <Text style={styles.deleteAccountTitle}>{deleteCopy.title}</Text>
+          <Text style={styles.deleteAccountBody}>{deleteCopy.body}</Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -1503,6 +1574,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 8,
+  },
+  deleteAccountButton: {
+    borderColor: COLORS.danger,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginTop: 14,
+    padding: 14,
+  },
+  deleteAccountTitle: {
+    color: COLORS.danger,
+    fontSize: 15,
+    fontWeight: "900",
+  },
+  deleteAccountBody: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 6,
   },
   secondaryButton: {
     alignItems: "center",
