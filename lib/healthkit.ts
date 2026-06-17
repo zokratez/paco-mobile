@@ -4,12 +4,12 @@ type HealthSignals = {
   steps: number | null;
   activeEnergyKcal: number | null;
   weightKg: number | null;
+  heartRateBpm: number | null;
 };
 
 const READ_TYPES = [
   "HKQuantityTypeIdentifierStepCount",
-  "HKQuantityTypeIdentifierActiveEnergyBurned",
-  "HKQuantityTypeIdentifierBodyMass",
+  "HKQuantityTypeIdentifierHeartRate",
 ] as const;
 
 function startOfToday() {
@@ -36,21 +36,23 @@ export async function requestHealthKitSignals() {
     throw new Error("HealthKit is not available on this device.");
   }
 
-  await healthkit.requestAuthorization({
+  return healthkit.requestAuthorization({
     toRead: [...READ_TYPES],
   });
 }
 
 export async function readHealthKitSignals(): Promise<HealthSignals> {
   const healthkit = await loadHealthKit();
-  if (!healthkit) return { steps: null, activeEnergyKcal: null, weightKg: null };
+  if (!healthkit) {
+    return { steps: null, activeEnergyKcal: null, weightKg: null, heartRateBpm: null };
+  }
   if (!healthkit.isHealthDataAvailable()) {
-    return { steps: null, activeEnergyKcal: null, weightKg: null };
+    return { steps: null, activeEnergyKcal: null, weightKg: null, heartRateBpm: null };
   }
 
   const today = startOfToday();
   const now = new Date();
-  const [steps, activeEnergy, weight] = await Promise.all([
+  const [steps, activeEnergy, weight, heartRate] = await Promise.all([
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierStepCount",
       ["cumulativeSum"],
@@ -58,7 +60,7 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: today, endDate: now } },
         unit: "count",
       },
-    ),
+    ).catch(() => null),
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierActiveEnergyBurned",
       ["cumulativeSum"],
@@ -66,7 +68,7 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: today, endDate: now } },
         unit: "kcal",
       },
-    ),
+    ).catch(() => null),
     healthkit.queryStatisticsForQuantity(
       "HKQuantityTypeIdentifierBodyMass",
       ["mostRecent"],
@@ -74,12 +76,21 @@ export async function readHealthKitSignals(): Promise<HealthSignals> {
         filter: { date: { startDate: oneYearAgo(), endDate: now } },
         unit: "kg",
       },
-    ),
+    ).catch(() => null),
+    healthkit.queryStatisticsForQuantity(
+      "HKQuantityTypeIdentifierHeartRate",
+      ["mostRecent"],
+      {
+        filter: { date: { startDate: today, endDate: now } },
+        unit: "count/min",
+      },
+    ).catch(() => null),
   ]);
 
   return {
-    steps: steps.sumQuantity?.quantity ?? null,
-    activeEnergyKcal: activeEnergy.sumQuantity?.quantity ?? null,
-    weightKg: weight.mostRecentQuantity?.quantity ?? null,
+    steps: steps?.sumQuantity?.quantity ?? null,
+    activeEnergyKcal: activeEnergy?.sumQuantity?.quantity ?? null,
+    weightKg: weight?.mostRecentQuantity?.quantity ?? null,
+    heartRateBpm: heartRate?.mostRecentQuantity?.quantity ?? null,
   };
 }

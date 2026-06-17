@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PACO — gleam de borde + glow</title>
+<style>
+:root{
+  --bg:#0D0A09;--ink:#E9E1D6;--muted:#9A8F7E;
+  --g:#76A45F;--w:#D49E4C;--b:#C25E4C;--tan:#C99B6A;
+  --line:rgba(247,235,218,0.13);
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI',Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:#D9D4CB;font-family:var(--sans);color:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:26px 16px;-webkit-font-smoothing:antialiased}
+.hint{font-size:12px;color:#6a655c;margin-bottom:16px;text-align:center;max-width:330px;line-height:1.5}
+
+.phone{position:relative;width:382px;height:660px;border-radius:46px;overflow:hidden;background:var(--bg);
+  border:11px solid #000;box-shadow:0 36px 80px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.32)}
+.scroll{position:absolute;inset:0;overflow-y:auto;padding:26px 22px 60px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+
+.wordmark{font-size:23px;font-weight:600;font-style:italic;color:var(--ink);display:flex;align-items:flex-end;gap:3px;margin-bottom:18px}
+.wordmark .acc{width:7px;height:7px;border-radius:50%;background:var(--tan);margin-bottom:5px}
+.h{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:22px 2px 11px}
+
+/* shared edge-gleam + glow primitive for any box/button */
+.lux{position:relative;border-radius:18px;overflow:hidden;
+  background:#000;border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+/* the surface glow (sits on top, rises on hover) */
+.lux::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 80% at 50% 0%,rgba(255,247,233,.05),transparent 70%);
+  opacity:.5;transition:opacity .4s}
+.lux:hover::after{opacity:1}
+/* the border gleam: a conic light sweeping the full circumference */
+.edge{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  padding:1px;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude}
+.edge::before{content:"";position:absolute;inset:-60%;border-radius:inherit;
+  background:conic-gradient(from 0deg,transparent 0deg,transparent 300deg,rgba(255,249,236,.85) 342deg,rgba(255,249,236,.2) 352deg,transparent 360deg)}
+@media (prefers-reduced-motion: no-preference){
+  .edge::before{animation:spin 9s linear infinite}
+  .d2 .edge::before{animation-duration:11s;animation-delay:3.4s}
+  .d3 .edge::before{animation-duration:12s;animation-delay:6.1s}
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.card{padding:15px 16px}
+.card .k{font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--tan);position:relative;z-index:2}
+.card .v{font-size:14.5px;line-height:1.45;color:#E7DFD2;margin-top:8px;position:relative;z-index:2}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tile{padding:12px 13px;border-radius:15px}
+.tile .tn{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);position:relative;z-index:2}
+.dot{width:7px;height:7px;border-radius:50%}
+.dot.g{background:var(--g);box-shadow:0 0 7px rgba(118,164,95,.5)}
+.dot.w{background:var(--w);box-shadow:0 0 7px rgba(212,158,76,.5)}
+.dot.b{background:var(--b);box-shadow:0 0 7px rgba(194,94,76,.5)}
+.tile .tv{font-size:13.5px;font-weight:600;margin-top:9px;letter-spacing:-.2px;position:relative;z-index:2}
+.tile .tr{font-size:11px;color:#A99C88;margin-top:7px;line-height:1.3;position:relative;z-index:2}
+.tile .tr.al{color:var(--w)}
+
+.jrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid rgba(247,235,218,.07)}
+.jrow .jt{font-size:13px;color:#DcD4C8;line-height:1.3}
+.jrow .jd{font-size:10px;color:var(--muted);white-space:nowrap}
+
+/* floating frosted-glass pill — now carries the edge gleam + glow too */
+.pill{position:absolute;left:50%;top:58%;display:inline-flex;align-items:center;gap:12px;border-radius:18px;
+  padding:10px 18px 10px 11px;white-space:nowrap;overflow:hidden;z-index:20;cursor:grab;touch-action:none;
+  background:rgba(8,6,5,0.46);
+  -webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15);
+  border:1px solid rgba(247,235,218,0.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 .5px rgba(255,255,255,.05),0 12px 30px rgba(0,0,0,.5);
+  transition:border-color .18s,box-shadow .18s,transform .1s}
+.pill::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(120% 85% at 50% 0%,rgba(255,247,233,.07),transparent 68%);
+  opacity:.55;transition:opacity .4s}
+.pill:hover::after{opacity:1}
+.pill:hover{border-color:rgba(247,235,218,.3)}
+.pill.drag{transition:none}
+.pill.lift{box-shadow:0 20px 46px rgba(0,0,0,.6),0 0 0 1px rgba(247,235,218,.18),inset 0 1px 0 rgba(255,255,255,.09);transform:scale(1.03)}
+
+.ind{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;transition:all .25s;position:relative;z-index:2}
+.ind svg{width:14px;height:14px;stroke-width:2.4;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.ind.g{color:var(--g);background:rgba(118,164,95,.2);border:1px solid rgba(118,164,95,.6);box-shadow:0 0 13px rgba(118,164,95,.36)}
+.ind.w{color:var(--w);background:rgba(212,158,76,.2);border:1px solid rgba(212,158,76,.6);box-shadow:0 0 13px rgba(212,158,76,.36)}
+.ind.b{color:var(--b);background:rgba(194,94,76,.22);border:1px solid rgba(194,94,76,.62);box-shadow:0 0 13px rgba(194,94,76,.4)}
+.ptxt{display:flex;flex-direction:column;line-height:1.15;position:relative;z-index:2}
+.ptxt .k{font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.ptxt .v{font-size:14.5px;font-weight:600;color:var(--ink);margin-top:2px;letter-spacing:-.2px}
+</style>
+</head>
+<body>
+<div class="hint">Mira el borde: la luz recorre toda la circunferencia, lento, cada cierto tiempo. Pasa el cursor sobre la pill o las cajas y sube el glow encima. Paco intacto — solo añadí estos dos efectos.</div>
+
+<div class="phone">
+  <div class="scroll">
+    <div class="wordmark">paco<span class="acc"></span></div>
+
+    <div class="lux card">
+      <span class="edge"></span>
+      <span class="k">Paco dice</span>
+      <div class="v">Hoy: aplica tu dosis y suma 38&nbsp;g de proteína. Lo demás va en orden.</div>
+    </div>
+
+    <div class="h">Tus dimensiones</div>
+    <div class="tiles">
+      <div class="lux tile d2"><span class="edge"></span><div class="tn">Dieta<span class="dot w"></span></div><div class="tv">1 420 / 1 800</div><div class="tr">Te faltan 38 g de proteína.</div></div>
+      <div class="lux tile d3"><span class="edge"></span><div class="tn">Pasos<span class="dot w"></span></div><div class="tv">3 240 / 8 000</div><div class="tr">Camina 20 min más.</div></div>
+      <div class="lux tile d3"><span class="edge"></span><div class="tn">Péptidos<span class="dot b"></span></div><div class="tv">Reta · sem 6</div><div class="tr al">Dosis pendiente — 4 mg.</div></div>
+      <div class="lux tile d2"><span class="edge"></span><div class="tn">Peso<span class="dot g"></span></div><div class="tv">92.4 kg · −1.3</div><div class="tr">Vas adelantado al plan.</div></div>
+    </div>
+
+    <div class="h">Periódicos</div>
+    <div class="jrow"><span class="jt">Retatrutida: titulación lenta, por qué importa</span><span class="jd">hoy</span></div>
+    <div class="jrow"><span class="jt">Proteína y GLP-1: cuánto es suficiente</span><span class="jd">ayer</span></div>
+    <div class="jrow"><span class="jt">Sueño y pérdida de grasa: la conexión</span><span class="jd">2 d</span></div>
+    <div class="jrow"><span class="jt">Cagrilintida explicada en 3 minutos</span><span class="jd">3 d</span></div>
+    <div class="jrow"><span class="jt">El mito de las 10 000 pasos</span><span class="jd">4 d</span></div>
+  </div>
+
+  <div class="pill" id="live">
+    <span class="edge"></span>
+    <span class="ind g" id="ind"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>
+    <span class="ptxt"><span class="k">Mi meta</span><span class="v">Bajar 8 kg</span></span>
+  </div>
+</div>
+
+<script>
+(function(){
+  var live=document.getElementById('live'),ind=document.getElementById('ind');
+  var states=[
+    {c:'g',svg:'<path d="M5 13l4 4L19 7"/>'},
+    {c:'w',svg:'<path d="M12 5v7"/><path d="M12 17.5v.01"/>'},
+    {c:'b',svg:'<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'}
+  ];
+  var i=0;
+  function setState(n){var s=states[n];ind.className='ind '+s.c;ind.innerHTML='<svg viewBox="0 0 24 24">'+s.svg+'</svg>';}
+
+  var phone=live.parentElement;
+  var r=live.getBoundingClientRect(),pr=phone.getBoundingClientRect();
+  live.style.left=(r.left-pr.left)+'px';live.style.top=(r.top-pr.top)+'px';
+
+  var sX,sY,oL,oT,moved,downed=false;
+  live.addEventListener('pointerdown',function(e){
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    downed=true;moved=false;sX=e.clientX;sY=e.clientY;
+    oL=parseFloat(live.style.left)||0;oT=parseFloat(live.style.top)||0;
+    live.setPointerCapture(e.pointerId);
+    document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);
+  });
+  function mv(e){
+    if(!downed)return;
+    var dx=e.clientX-sX,dy=e.clientY-sY;
+    if(!moved){if(Math.abs(dx)<5&&Math.abs(dy)<5)return;moved=true;live.classList.add('drag','lift');}
+    e.preventDefault();
+    var p=phone.getBoundingClientRect(),el=live.getBoundingClientRect();
+    var nl=Math.max(6,Math.min(oL+dx,p.width-el.width-6));
+    var nt=Math.max(6,Math.min(oT+dy,p.height-el.height-6));
+    live.style.left=nl+'px';live.style.top=nt+'px';
+  }
+  function up(){
+    document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);
+    live.classList.remove('drag','lift');
+    if(!moved){i=(i+1)%states.length;setState(i);}
+    downed=false;
+  }
+})();
+</script>
+</body>
+</html>
