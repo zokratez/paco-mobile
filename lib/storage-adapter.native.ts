@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 
-const CHUNK_SIZE = 1800;
+import { MAX_CHUNK_BYTES, splitIntoChunks, utf8ByteLength } from "./secure-chunks";
+
 const META_SUFFIX = ".chunks";
 const CHUNK_SUFFIX = ".chunk.";
 
@@ -44,13 +45,13 @@ export async function getItem(key: string) {
 export async function setItem(key: string, value: string) {
   await removeChunks(key);
 
-  if (value.length <= CHUNK_SIZE) {
+  if (utf8ByteLength(value) <= MAX_CHUNK_BYTES) {
     await SecureStore.setItemAsync(key, value);
     return;
   }
 
   await SecureStore.deleteItemAsync(key);
-  const chunks = value.match(new RegExp(`.{1,${CHUNK_SIZE}}`, "g")) ?? [];
+  const chunks = splitIntoChunks(value);
   await Promise.all(
     chunks.map((chunk, index) =>
       SecureStore.setItemAsync(chunkKey(key, index), chunk),
