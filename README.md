@@ -1,26 +1,20 @@
 # PACO Mobile
 
-Native iOS foundation for PACO.
+Native Expo app for PACO (bundle ID `com.ooabisabi.paco`). It is the iOS/Android client that signs in against the existing PACO Supabase project and adds food scanning, daily health signals, and a chat coach.
 
-## Phase 0 Step 1
+## What is in the tree
 
-This repo is intentionally small. It proves the native app can run and authenticate against the existing PACO Supabase project before adding scanners, HealthKit, logging, or paid native surfaces.
+- `App.tsx` and `components/` — screens for auth, home, food scanning, HealthKit signals, logging, and Fantasma chat.
+- `lib/` — Supabase client, food-scanner providers, HealthKit, secure storage, and a RevenueCat module that is staged as configuration only (the native IAP SDK is not wired up yet).
+- `supabase/migrations/` — database migrations used by this app.
+- `.env.example` — the public environment variable names the app expects. Put real values in a local `.env` that is not committed.
 
-### Decisions
+The original Phase 0 work was a small auth baseline on Expo SDK 54. The tree has grown from there; this README matches the current code.
 
-- Expo SDK 54 clean baseline, after the Huh?-seeded dependency graph produced Hermes redboxes.
-- Permanent bundle id: `com.ooabisabi.paco`.
-- Permanent App Group: `group.com.ooabisabi.paco`.
-- Placeholder display name: `PACO`.
-- Supabase auth reuses the existing PACO project and profiles/RLS.
-- RevenueCat is staged as config only. The native SDK should be added when the first IAP/paywall surface is built.
-- No HealthKit permissions are requested in this step.
-
-### Verification
+## Scripts
 
 ```sh
 npx tsc --noEmit
 npx expo config --type public
 npm run ios
 ```
-
